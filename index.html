@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#10b981" />
+  <title>Health&amp;Care</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Container de Autenticação e Questionário -->
+  <div id="auth-screen" class="auth-wrapper"></div>
+
+  <!-- Container Principal do App -->
+  <div id="main-app" class="app-container hidden">
+    <main id="page-content"></main>
+
+    <nav class="floating-nav" aria-label="Navegação principal">
+      <button class="nav-btn" data-nav="weight">
+        <i data-lucide="scale"></i><span>Peso</span>
+      </button>
+      <button class="nav-btn" data-nav="nutrition">
+        <i data-lucide="utensils"></i><span>Nutrição</span>
+      </button>
+      <button class="nav-btn nav-btn-center" data-nav="dashboard" title="Dashboard">
+        <i data-lucide="layout-dashboard"></i>
+      </button>
+      <button class="nav-btn" data-nav="workouts">
+        <i data-lucide="dumbbell"></i><span>Treinos</span>
+      </button>
+      <button class="nav-btn" data-nav="profile">
+        <i data-lucide="user"></i><span>Perfil</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal Global -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-card" id="modal-body"></div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

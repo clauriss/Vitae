@@ -1,0 +1,10 @@
+{
+  "name": "Health&Care",
+  "short_name": "Health&Care",
+  "description": "Gestão integrada de saúde, peso, nutrição e treinos.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1116",
+  "theme_color": "#10b981",
+  "orientation": "portrait"
+}
