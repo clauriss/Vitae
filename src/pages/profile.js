@@ -1,16 +1,28 @@
 import { supabase } from "../services/supabase.js";
 import { store } from "../utils/store.js";
-import { toast, openModal, closeModal, getTheme, applyTheme, renderThemeToggleBtn, refreshIcons } from "../utils/ui.js";
+import {
+  toast,
+  openModal,
+  closeModal,
+  getTheme,
+  applyTheme,
+  renderThemeToggleBtn,
+  refreshIcons,
+  openIOSDateModal,
+  formatPrettyDateBR,
+  withButtonLoader
+} from "../utils/ui.js";
 
 export function renderProfile() {
   const p = store.profile;
   const container = document.getElementById("page-content");
   const currentTheme = getTheme();
+  const currentSex = p.sex || "F";
 
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <div class="subtitle">Preferências e dados</div>
+        <div class="subtitle">Preferências e medidas</div>
         <h1>Meu Perfil</h1>
       </div>
       <div class="header-actions">
@@ -19,42 +31,61 @@ export function renderProfile() {
     </div>
 
     <!-- Aparência do Aplicativo -->
-    <div class="card">
-      <h3>Aparência do aplicativo</h3>
+    <div class="card stagger-item" style="--stagger:0">
+      <h3>Aparência</h3>
       <div class="grid-2 mt-1">
         <div class="option-card ${currentTheme === "light" ? "active" : ""}" data-set-theme="light">
           <div style="display:flex;align-items:center;gap:8px">
             <i data-lucide="sun" width="17"></i>
             <strong>Modo Claro</strong>
           </div>
-          <span class="badge ${currentTheme === "light" ? "badge-ok" : "badge-info"}">${currentTheme === "light" ? "Ativo" : "Selecionar"}</span>
+          <span class="badge ${currentTheme === "light" ? "badge-ok" : "badge-info"}">${currentTheme === "light" ? "Ativo" : "Usar"}</span>
         </div>
         <div class="option-card ${currentTheme === "dark" ? "active" : ""}" data-set-theme="dark">
           <div style="display:flex;align-items:center;gap:8px">
             <i data-lucide="moon" width="17"></i>
             <strong>Modo Escuro</strong>
           </div>
-          <span class="badge ${currentTheme === "dark" ? "badge-ok" : "badge-info"}">${currentTheme === "dark" ? "Ativo" : "Selecionar"}</span>
+          <span class="badge ${currentTheme === "dark" ? "badge-ok" : "badge-info"}">${currentTheme === "dark" ? "Ativo" : "Usar"}</span>
         </div>
       </div>
     </div>
 
-    <form class="card" id="profile-form">
-      <h3>Dados biométricos e metas</h3>
+    <form class="card stagger-item" style="--stagger:1" id="profile-form">
+      <h3>Medidas e Objetivo</h3>
       <div class="form-group mt-2"><label>Nome completo</label><input id="p-name" value="${p.full_name}" required /></div>
       <div class="grid-2">
-        <div class="form-group"><label>Data de nascimento</label><input type="date" id="p-birth" value="${p.birth_date || ""}" required /></div>
+        <div class="form-group">
+          <label>Data de nascimento</label>
+          <button type="button" class="ios-date-trigger" id="btn-p-birth">
+            <span id="p-birth-label" class="${p.birth_date ? "" : "text-muted"}">${p.birth_date ? formatPrettyDateBR(p.birth_date) : "Selecionar"}</span>
+            <i data-lucide="calendar" width="16"></i>
+          </button>
+          <input type="hidden" id="p-birth" value="${p.birth_date || ""}" />
+        </div>
         <div class="form-group">
           <label>Sexo biológico</label>
-          <select id="p-sex">
-            <option value="F" ${p.sex === "F" ? "selected" : ""}>Feminino</option>
-            <option value="M" ${p.sex === "M" ? "selected" : ""}>Masculino</option>
-          </select>
+          <input type="hidden" id="p-sex" value="${currentSex}" />
+          <div class="ios-segmented" id="p-sex-segmented">
+            <button type="button" class="ios-segmented-btn ${currentSex === "F" ? "active" : ""}" data-sex-val="F">
+              Feminino
+            </button>
+            <button type="button" class="ios-segmented-btn ${currentSex === "M" ? "active" : ""}" data-sex-val="M">
+              Masculino
+            </button>
+          </div>
         </div>
         <div class="form-group"><label>Altura (cm)</label><input type="number" id="p-height" value="${p.height_cm}" required /></div>
         <div class="form-group"><label>Peso atual (kg)</label><input type="number" step="0.1" id="p-weight" value="${p.current_weight_kg}" required /></div>
         <div class="form-group"><label>Peso meta (kg)</label><input type="number" step="0.1" id="p-target" value="${p.target_weight_kg}" required /></div>
-        <div class="form-group"><label>Data meta</label><input type="date" id="p-date" value="${p.target_date || ""}" /></div>
+        <div class="form-group">
+          <label>Data meta</label>
+          <button type="button" class="ios-date-trigger" id="btn-p-date">
+            <span id="p-date-label" class="${p.target_date ? "" : "text-muted"}">${p.target_date ? formatPrettyDateBR(p.target_date) : "Opcional"}</span>
+            <i data-lucide="calendar" width="16"></i>
+          </button>
+          <input type="hidden" id="p-date" value="${p.target_date || ""}" />
+        </div>
       </div>
       <div class="form-group">
         <label>Objetivo</label>
@@ -73,10 +104,10 @@ export function renderProfile() {
           <option value="1.725" ${Number(p.activity_level) === 1.725 ? "selected" : ""}>Muito ativo (1.725)</option>
         </select>
       </div>
-      <button type="submit" class="btn btn-primary btn-block">Salvar alterações</button>
+      <button type="submit" class="btn btn-primary btn-block" id="btn-save-profile">Salvar alterações</button>
     </form>
 
-    <div class="card">
+    <div class="card stagger-item" style="--stagger:2">
       <button class="btn btn-secondary btn-block" id="btn-logout">
         <i data-lucide="log-out" width="16"></i> Sair da conta
       </button>
@@ -93,28 +124,76 @@ export function renderProfile() {
     });
   });
 
-  document.getElementById("profile-form").addEventListener("submit", async e => {
-    e.preventDefault();
-    const { data, error } = await supabase
-      .from("profiles")
-      .update({
-        full_name: document.getElementById("p-name").value.trim(),
-        birth_date: document.getElementById("p-birth").value,
-        sex: document.getElementById("p-sex").value,
-        height_cm: Number(document.getElementById("p-height").value),
-        current_weight_kg: Number(document.getElementById("p-weight").value),
-        target_weight_kg: Number(document.getElementById("p-target").value),
-        target_date: document.getElementById("p-date").value || null,
-        goal: document.getElementById("p-goal").value,
-        activity_level: Number(document.getElementById("p-act").value)
-      })
-      .eq("id", store.user.id)
-      .select()
-      .single();
+  container.querySelectorAll("#p-sex-segmented .ios-segmented-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const val = btn.dataset.sexVal;
+      document.getElementById("p-sex").value = val;
+      container.querySelectorAll("#p-sex-segmented .ios-segmented-btn").forEach(b => {
+        b.classList.toggle("active", b.dataset.sexVal === val);
+      });
+    });
+  });
 
-    if (error) return toast("Erro ao salvar perfil.");
-    store.profile = data;
-    toast("Informações atualizadas e metas recalculadas.");
+  document.getElementById("btn-p-birth").addEventListener("click", () => {
+    const curYear = new Date().getFullYear();
+    openIOSDateModal({
+      title: "Data de nascimento",
+      value: document.getElementById("p-birth").value || "2002-06-15",
+      minYear: 1935,
+      maxYear: curYear - 12,
+      onConfirm: iso => {
+        document.getElementById("p-birth").value = iso;
+        const lbl = document.getElementById("p-birth-label");
+        lbl.textContent = formatPrettyDateBR(iso);
+        lbl.classList.remove("text-muted");
+      }
+    });
+  });
+
+  document.getElementById("btn-p-date").addEventListener("click", () => {
+    const curYear = new Date().getFullYear();
+    openIOSDateModal({
+      title: "Data meta",
+      value: document.getElementById("p-date").value || new Date().toISOString().split("T")[0],
+      minYear: curYear - 1,
+      maxYear: curYear + 5,
+      onConfirm: iso => {
+        document.getElementById("p-date").value = iso;
+        const lbl = document.getElementById("p-date-label");
+        lbl.textContent = formatPrettyDateBR(iso);
+        lbl.classList.remove("text-muted");
+      }
+    });
+  });
+
+  document.getElementById("profile-form").addEventListener("submit", e => {
+    e.preventDefault();
+    const saveBtn = document.getElementById("btn-save-profile");
+    withButtonLoader(saveBtn, async () => {
+      const birthDate = document.getElementById("p-birth").value;
+      if (!birthDate) return toast("Informe a data de nascimento.");
+
+      const { data, error } = await supabase
+        .from("profiles")
+        .update({
+          full_name: document.getElementById("p-name").value.trim(),
+          birth_date: birthDate,
+          sex: document.getElementById("p-sex").value,
+          height_cm: Number(document.getElementById("p-height").value),
+          current_weight_kg: Number(document.getElementById("p-weight").value),
+          target_weight_kg: Number(document.getElementById("p-target").value),
+          target_date: document.getElementById("p-date").value || null,
+          goal: document.getElementById("p-goal").value,
+          activity_level: Number(document.getElementById("p-act").value)
+        })
+        .eq("id", store.user.id)
+        .select()
+        .single();
+
+      if (error) return toast("Erro ao salvar perfil.");
+      store.profile = data;
+      toast("Perfil atualizado.");
+    });
   });
 
   document.getElementById("btn-logout").addEventListener("click", () => supabase.auth.signOut());
@@ -122,19 +201,20 @@ export function renderProfile() {
   document.getElementById("btn-delete-account").addEventListener("click", () => {
     openModal(`
       <h3>Excluir Conta</h3>
-      <p class="subtitle mt-1">Essa ação apagará permanentemente seu perfil, pesagens, refeições e treinos.</p>
+      <p class="subtitle mt-1">Essa ação apagará permanentemente seus dados, pesagens, refeições e treinos.</p>
       <div class="grid-2 mt-2">
         <button class="btn btn-secondary" id="btn-cancel-del">Cancelar</button>
         <button class="btn btn-danger" id="btn-confirm-del">Excluir tudo</button>
       </div>
     `, body => {
       body.querySelector("#btn-cancel-del").addEventListener("click", closeModal);
-      body.querySelector("#btn-confirm-del").addEventListener("click", async () => {
+      const delBtn = body.querySelector("#btn-confirm-del");
+      delBtn.addEventListener("click", () => withButtonLoader(delBtn, async () => {
         const { error } = await supabase.rpc("delete_own_account");
         closeModal();
         if (error) return toast("Erro ao excluir conta.");
         await supabase.auth.signOut();
-      });
+      }));
     });
   });
 

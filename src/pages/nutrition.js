@@ -1,8 +1,23 @@
 import { supabase } from "../services/supabase.js";
 import { store } from "../utils/store.js";
 import { HealthCalc } from "../utils/calculations.js";
-import { toast, openModal, closeModal, getTodayISO, renderThemeToggleBtn, refreshIcons } from "../utils/ui.js";
-import { renderProgressRing } from "../utils/charts.js";
+import {
+  toast,
+  openModal,
+  closeModal,
+  getTodayISO,
+  getDaysAgoISO,
+  renderThemeToggleBtn,
+  refreshIcons,
+  openIOSDateModal,
+  formatPrettyDateBR,
+  renderPageSkeleton,
+  animateRollingNumbers,
+  withButtonLoader,
+  renderTooltip,
+  renderPeriodSwitch
+} from "../utils/ui.js";
+import { renderProgressRing, renderInteractiveChartWidget } from "../utils/charts.js";
 
 function shiftDate(offset) {
   const d = new Date(`${store.selectedDate}T00:00:00`);
@@ -13,18 +28,43 @@ function shiftDate(offset) {
 
 export async function renderNutrition() {
   const container = document.getElementById("page-content");
-  const met = HealthCalc.calculateMetabolics(store.profile);
+  container.innerHTML = renderPageSkeleton("Alimentação");
+
+  const p = store.profile;
+  const met = HealthCalc.calculateMetabolics(p);
   const date = store.selectedDate;
   const today = getTodayISO();
+  const oneYearAgoISO = getDaysAgoISO(365);
 
-  const [{ data: foods }, { data: waters }, { data: favs }] = await Promise.all([
-    supabase.from("food_logs").select("*").eq("user_id", store.user.id).eq("log_date", date).order("created_at"),
-    supabase.from("water_logs").select("*").eq("user_id", store.user.id).eq("log_date", date).order("created_at"),
-    supabase.from("food_favorites").select("*").eq("user_id", store.user.id).order("name")
+  const [{ data: foodsYear }, { data: waters }, { data: favs }] = await Promise.all([
+    supabase
+      .from("food_logs")
+      .select("*")
+      .eq("user_id", store.user.id)
+      .gte("log_date", oneYearAgoISO)
+      .order("created_at"),
+    supabase
+      .from("water_logs")
+      .select("*")
+      .eq("user_id", store.user.id)
+      .eq("log_date", date)
+      .order("created_at"),
+    supabase
+      .from("food_favorites")
+      .select("*")
+      .eq("user_id", store.user.id)
+      .order("name")
   ]);
 
-  const list = foods || [];
+  const allFoods = foodsYear || [];
+  const list = allFoods.filter(f => f.log_date === date);
   const favorites = favs || [];
+
+  const foodByDay = {};
+  allFoods.forEach(f => {
+    foodByDay[f.log_date] = (foodByDay[f.log_date] || 0) + Number(f.calories || 0);
+  });
+
   const totals = list.reduce((acc, f) => ({
     cal: acc.cal + Number(f.calories),
     p: acc.p + Number(f.protein),
@@ -53,7 +93,7 @@ export async function renderNutrition() {
     return `
       <div class="mt-1">
         <div class="row-between">
-          <span style="font-size:0.84rem;font-weight:600">${label} ${over ? '<span class="badge badge-danger">Ultrapassou</span>' : ""}</span>
+          <span style="font-size:0.84rem;font-weight:600">${label} ${over ? '<span class="badge badge-danger">Acima</span>' : ""}</span>
           <strong style="font-size:0.84rem">${Math.round(cur)} / ${target} g</strong>
         </div>
         <div class="progress-track"><div class="progress-fill ${over ? "over" : colorClass}" style="width:${pct}%"></div></div>
@@ -68,6 +108,12 @@ export async function renderNutrition() {
     { key: "lanches", title: "Lanches" }
   ];
 
+  const dietCardTitle = p.goal === "gain"
+    ? "Superávit Diário"
+    : p.goal === "lose"
+      ? "Déficit Diário"
+      : "Balanço Calórico Diário";
+
   container.innerHTML = `
     <div class="page-header">
       <div>
@@ -79,41 +125,44 @@ export async function renderNutrition() {
       </div>
     </div>
 
-    <!-- Seletor de Dia -->
-    <div class="card" style="padding:13px 16px">
-      <div class="row-between">
-        <button class="btn-icon" id="btn-prev-day" title="Dia anterior"><i data-lucide="chevron-left" width="16"></i></button>
-        <div style="display:flex;align-items:center;gap:10px">
-          <input type="date" id="nutri-date-picker" value="${date}" style="width:auto;padding:7px 12px;font-size:0.86rem" />
-          ${date === today ? '<span class="badge badge-ok">Hoje</span>' : ""}
-        </div>
-        <button class="btn-icon" id="btn-next-day" title="Próximo dia"><i data-lucide="chevron-right" width="16"></i></button>
-      </div>
+    <div class="card ios-nutri-datebar stagger-item" style="--stagger:0">
+      <button class="btn-icon" id="btn-prev-day" title="Dia anterior">
+        <i data-lucide="chevron-left" width="17"></i>
+      </button>
+
+      <button type="button" class="ios-nutri-pill ${date === today ? "is-today" : ""}" id="btn-nutri-date-picker">
+        ${date === today
+          ? `<span class="ios-today-tag">Hoje</span><span style="font-weight:700;font-size:0.9rem">${formatPrettyDateBR(date)}</span>`
+          : `<i data-lucide="calendar" width="15" style="color:var(--emerald)"></i><span style="font-weight:700;font-size:0.9rem">${formatPrettyDateBR(date)}</span>`}
+        <i data-lucide="chevrons-up-down" width="14" style="opacity:0.65"></i>
+      </button>
+
+      <button class="btn-icon" id="btn-next-day" title="Próximo dia">
+        <i data-lucide="chevron-right" width="17"></i>
+      </button>
     </div>
 
-    <!-- Resumo Calórico e Gráfico de Macros -->
-    <div class="card">
+    <div class="card stagger-item" style="--stagger:1">
       <div class="row-between">
-        <h3>Balanço Energético</h3>
-        ${calOver ? '<span class="badge badge-danger">Calorias ultrapassadas</span>' : '<span class="badge badge-ok">Dentro da meta</span>'}
+        <h3>Calorias e Macros</h3>
+        ${calOver ? '<span class="badge badge-danger">Meta ultrapassada</span>' : '<span class="badge badge-ok">Dentro da meta</span>'}
       </div>
 
       <div class="hero-metric-row mt-1">
         <div>
-          <div class="hero-number">${Math.round(totals.cal)} <span class="hero-unit">/ ${met.dailyCalorieGoal} kcal</span></div>
+          <div class="hero-number"><span data-roll="${Math.round(totals.cal)}">${Math.round(totals.cal)}</span> <span class="hero-unit">/ ${met.dailyCalorieGoal} kcal</span></div>
           <div class="subtitle mt-1">
-            ${remainingCal >= 0 ? `Restantes: <strong>${remainingCal} kcal</strong>` : `Excedido em <strong>${Math.abs(remainingCal)} kcal</strong>`}
+            ${remainingCal >= 0 ? `Restam: <strong>${remainingCal} kcal</strong>` : `Passou: <strong>${Math.abs(remainingCal)} kcal</strong>`}
           </div>
         </div>
         ${renderProgressRing({
           percent: calPct,
-          color: calOver ? "var(--danger)" : "var(--coral)",
+          color: calOver ? "var(--danger)" : "var(--violet)",
           size: 66
         })}
       </div>
 
-      <!-- Barra Proporcional de Distribuição dos Macros -->
-      <div class="macro-stacked-bar" title="Proporção de macronutrientes consumidos">
+      <div class="macro-stacked-bar" title="Distribuição dos macronutrientes">
         <div class="macro-seg-p" style="width:${totals.p ? pShare : 25}%"></div>
         <div class="macro-seg-c" style="width:${totals.c ? cShare : 25}%"></div>
         <div class="macro-seg-g" style="width:${totals.g ? gShare : 25}%"></div>
@@ -122,22 +171,38 @@ export async function renderNutrition() {
 
       ${renderMacro("Proteínas", totals.p, met.protein, "indigo")}
       ${renderMacro("Carboidratos", totals.c, met.carbs, "")}
-      ${renderMacro("Gorduras", totals.g, met.fat, "coral")}
+      ${renderMacro("Gorduras", totals.g, met.fat, "violet")}
       ${renderMacro("Fibras", totals.fib, met.fiber, "sky")}
     </div>
 
-    <!-- Refeições -->
-    ${meals.map(m => {
+    <div class="card stagger-item" style="--stagger:2">
+      <div class="card-head">
+        <div>
+          <h3>${dietCardTitle} ${renderTooltip("Comparamos o seu gasto diário estimado (" + met.tdee + " kcal) com as calorias registradas nas refeições.")}</h3>
+          <div class="subtitle">Baseado no seu gasto diário de ${met.tdee} kcal</div>
+        </div>
+        ${renderPeriodSwitch("nutri-deficit-chart", "week")}
+      </div>
+
+      ${renderInteractiveChartWidget({
+        widgetId: "nutri-deficit-chart",
+        type: "dietDeficit",
+        period: "week",
+        payload: { tdee: met.tdee, goal: p.goal, foodByDay }
+      })}
+    </div>
+
+    ${meals.map((m, idx) => {
       const mealItems = list.filter(i => i.meal_type === m.key);
       const mealCal = mealItems.reduce((s, i) => s + Number(i.calories), 0);
       return `
-        <div class="card">
+        <div class="card stagger-item" style="--stagger:${idx + 3}">
           <div class="row-between">
-            <div><strong>${m.title}</strong> <span class="text-muted">• ${Math.round(mealCal)} kcal</span></div>
+            <div><strong>${m.title}</strong> <span class="text-muted">(${Math.round(mealCal)} kcal)</span></div>
             <button class="btn btn-sm btn-primary" data-add-meal="${m.key}"><i data-lucide="plus" width="14"></i> Adicionar</button>
           </div>
           <div class="mt-1">
-            ${mealItems.length === 0 ? '<p class="text-muted">Nenhum alimento registrado.</p>' : mealItems.map(item => `
+            ${mealItems.length === 0 ? '<p class="text-muted">Nenhum item registrado.</p>' : mealItems.map(item => `
               <details class="food-item">
                 <summary>
                   <span>${item.name}</span>
@@ -157,11 +222,10 @@ export async function renderNutrition() {
       `;
     }).join("")}
 
-    <!-- Hidratação -->
-    <div class="card">
+    <div class="card stagger-item" style="--stagger:7">
       <div class="row-between">
         <div>
-          <h3>Ingestão de Água</h3>
+          <h3>Hidratação</h3>
           <div class="subtitle">${totalWater} de ${met.waterMl} ml (${waterPct}%)</div>
         </div>
         ${renderProgressRing({ percent: waterPct, color: "var(--sky)", size: 56, stroke: 6 })}
@@ -189,9 +253,18 @@ export async function renderNutrition() {
 
   document.getElementById("btn-prev-day").addEventListener("click", () => shiftDate(-1));
   document.getElementById("btn-next-day").addEventListener("click", () => shiftDate(1));
-  document.getElementById("nutri-date-picker").addEventListener("change", e => {
-    store.selectedDate = e.target.value;
-    renderNutrition();
+  document.getElementById("btn-nutri-date-picker").addEventListener("click", () => {
+    openIOSDateModal({
+      title: "Escolher dia",
+      value: store.selectedDate,
+      minYear: 2020,
+      maxYear: new Date().getFullYear() + 2,
+      showTodayBtn: true,
+      onConfirm: iso => {
+        store.selectedDate = iso;
+        renderNutrition();
+      }
+    });
   });
 
   const openFoodForm = (mealType, editItem = null) => {
@@ -199,7 +272,7 @@ export async function renderNutrition() {
       <h3>${editItem ? "Editar Alimento" : "Adicionar Alimento"}</h3>
       ${!editItem && favorites.length ? `
         <div class="form-group mt-1">
-          <label>Lista de Favoritos</label>
+          <label>Favoritos salvos</label>
           <select id="fav-select">
             <option value="">-- Selecione um favorito --</option>
             ${favorites.map((f, i) => `<option value="${i}">${f.name} (${Math.round(f.calories)} kcal)</option>`).join("")}
@@ -232,7 +305,8 @@ export async function renderNutrition() {
         body.querySelector("#f-fib").value = f.fiber;
       });
 
-      body.querySelector("#btn-save-food").addEventListener("click", async () => {
+      const saveBtn = body.querySelector("#btn-save-food");
+      saveBtn.addEventListener("click", () => withButtonLoader(saveBtn, async () => {
         const payload = {
           user_id: store.user.id,
           log_date: store.selectedDate,
@@ -257,7 +331,7 @@ export async function renderNutrition() {
         }
         closeModal();
         renderNutrition();
-      });
+      }));
     });
   };
 
@@ -289,7 +363,7 @@ export async function renderNutrition() {
   };
 
   container.querySelectorAll("[data-water]").forEach(btn => {
-    btn.addEventListener("click", () => logWater(Number(btn.dataset.water)));
+    btn.addEventListener("click", () => withButtonLoader(btn, () => logWater(Number(btn.dataset.water))));
   });
 
   document.getElementById("btn-custom-water").addEventListener("click", () => {
@@ -298,13 +372,14 @@ export async function renderNutrition() {
       <div class="form-group mt-2"><label>Quantidade (ml)</label><input type="number" id="custom-ml" placeholder="350" /></div>
       <button class="btn btn-primary btn-block" id="btn-save-ml">Adicionar</button>
     `, body => {
-      body.querySelector("#btn-save-ml").addEventListener("click", () => {
+      const btn = body.querySelector("#btn-save-ml");
+      btn.addEventListener("click", () => withButtonLoader(btn, async () => {
         const val = Number(body.querySelector("#custom-ml").value);
         if (val > 0) {
           closeModal();
-          logWater(val);
+          await logWater(val);
         }
-      });
+      }));
     });
   });
 
@@ -315,14 +390,15 @@ export async function renderNutrition() {
         <div class="form-group mt-2"><label>Quantidade (ml)</label><input type="number" id="ed-ml" value="${btn.dataset.val}" /></div>
         <button class="btn btn-primary btn-block" id="btn-upd-ml">Atualizar</button>
       `, body => {
-        body.querySelector("#btn-upd-ml").addEventListener("click", async () => {
+        const updBtn = body.querySelector("#btn-upd-ml");
+        updBtn.addEventListener("click", () => withButtonLoader(updBtn, async () => {
           const val = Number(body.querySelector("#ed-ml").value);
           if (val > 0) {
             await supabase.from("water_logs").update({ amount_ml: val }).eq("id", btn.dataset.editWater);
             closeModal();
             renderNutrition();
           }
-        });
+        }));
       });
     });
   });
@@ -334,5 +410,6 @@ export async function renderNutrition() {
     });
   });
 
+  animateRollingNumbers(container);
   refreshIcons();
 }

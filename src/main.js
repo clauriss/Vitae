@@ -1,7 +1,7 @@
 import "./styles.css";
 import { supabase } from "./services/supabase.js";
 import { store } from "./utils/store.js";
-import { initTheme, toggleTheme, closeModal, refreshIcons } from "./utils/ui.js";
+import { initTheme, toggleTheme, closeModal, refreshIcons, initMotionSystem } from "./utils/ui.js";
 import { renderAuthScreen } from "./pages/auth.js";
 import { renderDashboard } from "./pages/dashboard.js";
 import { renderWeight } from "./pages/weight.js";
@@ -10,6 +10,7 @@ import { renderWorkouts } from "./pages/workouts.js";
 import { renderProfile } from "./pages/profile.js";
 
 initTheme();
+initMotionSystem();
 
 function navigate(page) {
   store.currentPage = page;

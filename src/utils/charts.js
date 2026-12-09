@@ -1,4 +1,43 @@
-import { formatShortDateBR } from "./ui.js";
+import {
+  formatShortDateBR,
+  formatDayMonthBR,
+  getDaysAgoISO,
+  getMonthLabelPT,
+  refreshIcons
+} from "./ui.js";
+
+/**
+ * Formata saldo calórico (netDeficit = gasto - consumo) alinhado ao objetivo
+ */
+export function formatCalorieBalance(netDeficit, goal = "lose") {
+  const val = Math.round(Number(netDeficit) || 0);
+  const abs = Math.abs(val);
+
+  if (val === 0) {
+    const label = goal === "gain" ? "Superávit" : goal === "lose" ? "Déficit" : "Equilíbrio";
+    return {
+      status: label,
+      shortText: "0 kcal",
+      fullText: `${label} estimado de 0 kcal`,
+      isFavorable: true,
+      badgeClass: "badge-info",
+      colorVar: "var(--emerald)"
+    };
+  }
+
+  const isDeficit = val > 0;
+  const status = isDeficit ? "Déficit" : "Superávit";
+  const isFavorable = goal === "gain" ? !isDeficit : isDeficit;
+
+  return {
+    status,
+    shortText: `${abs} kcal`,
+    fullText: `${status} estimado de ${abs} kcal`,
+    isFavorable,
+    badgeClass: goal === "maintain" ? "badge-info" : isFavorable ? "badge-ok" : "badge-danger",
+    colorVar: goal === "maintain" ? "var(--emerald)" : isFavorable ? "var(--emerald)" : "var(--delta-neg)"
+  };
+}
 
 /**
  * Anel circular SVG de progresso
@@ -30,14 +69,28 @@ export function renderProgressRing({ percent = 0, color = "var(--emerald)", size
   `;
 }
 
+export function filterWeightByPeriod(entriesDesc = [], period = "all") {
+  if (period === "all") return entriesDesc;
+  const days = period === "week" ? 7 : period === "month" ? 30 : 365;
+  const cutoff = getDaysAgoISO(days - 1);
+  return entriesDesc.filter(e => e.log_date >= cutoff);
+}
+
 /**
  * Gráfico de área e linha suave para evolução de peso
  */
-export function renderWeightChart(entriesDesc = [], targetWeight = null, compact = false) {
-  const list = [...entriesDesc].reverse(); // ordem cronológica
-  if (!list.length) {
-    return `<div class="chart-empty">Registre pesagens para visualizar a curva de evolução.</div>`;
+export function renderWeightChart(entriesDesc = [], targetWeight = null, compact = false, period = "all") {
+  const filtered = filterWeightByPeriod(entriesDesc, period);
+  const periodNames = { week: "nos últimos 7 dias", month: "nos últimos 30 dias", year: "no último ano", all: "" };
+
+  if (!filtered.length) {
+    return `<div class="chart-empty">Nenhuma pesagem registrada ${periodNames[period] || "ainda"}.</div>`;
   }
+
+  const list = [...filtered].reverse();
+  const insufficientNotice = list.length < 2
+    ? `<div class="chart-notice"><i data-lucide="info" width="14"></i> Registre pelo menos 2 pesagens ${periodNames[period] || ""} para formar a linha de tendência.</div>`
+    : "";
 
   const gradId = `wgrad-${Math.random().toString(36).slice(2, 8)}`;
   const width = 520;
@@ -72,7 +125,6 @@ export function renderWeightChart(entriesDesc = [], targetWeight = null, compact
     return { x, y, val: Number(item.weight_kg), date: item.log_date };
   });
 
-  // Curva suave (Catmull-Rom para Bezier cúbica)
   let linePath = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
   for (let i = 0; i < points.length - 1; i++) {
     const p0 = points[i === 0 ? i : i - 1];
@@ -133,75 +185,228 @@ export function renderWeightChart(entriesDesc = [], targetWeight = null, compact
         }).join("")}
       </svg>
     </div>
+    ${insufficientNotice}
   `;
 }
 
 /**
- * Gráfico de barras dos últimos 7 dias para o Resumo Semanal
+ * Constrói buckets de período (Semana com offset de 7d | Mês = 5 blocos de 6d | Ano = 12 meses)
  */
-export function renderWeeklyActivityBars(workoutLogs = []) {
-  const days = [];
+export function buildPeriodBuckets(period = "week", weekOffset = 0) {
   const weekNames = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+  const now = new Date();
+  const buckets = [];
 
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const iso = d.toISOString().split("T")[0];
-    const kcal = workoutLogs
-      .filter(w => w.log_date === iso)
-      .reduce((s, w) => s + Number(w.calories_burned), 0);
-    days.push({
-      iso,
-      label: weekNames[d.getDay()],
-      kcal: Math.round(kcal),
-      active: kcal > 0
-    });
+  if (period === "week") {
+    for (let i = 6; i >= 0; i--) {
+      const ago = weekOffset * 7 + i;
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago);
+      const iso = getDaysAgoISO(ago);
+      buckets.push({
+        startISO: iso,
+        endISO: iso,
+        label: weekNames[d.getDay()],
+        subLabel: formatShortDateBR(iso),
+        fullLabel: `${weekNames[d.getDay()]}, ${formatDayMonthBR(iso)}`
+      });
+    }
+  } else if (period === "month") {
+    for (let b = 4; b >= 0; b--) {
+      const startAgo = b * 6 + 5;
+      const endAgo = b * 6;
+      const startISO = getDaysAgoISO(startAgo);
+      const endISO = getDaysAgoISO(endAgo);
+      buckets.push({
+        startISO,
+        endISO,
+        label: formatShortDateBR(startISO),
+        subLabel: formatShortDateBR(endISO),
+        fullLabel: `${formatDayMonthBR(startISO)} até ${formatDayMonthBR(endISO)}`
+      });
+    }
+  } else {
+    for (let m = 11; m >= 0; m--) {
+      const first = new Date(now.getFullYear(), now.getMonth() - m, 1);
+      const last = new Date(now.getFullYear(), now.getMonth() - m + 1, 0);
+      const startISO = `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, "0")}-01`;
+      const endISO = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, "0")}-${String(last.getDate()).padStart(2, "0")}`;
+      const mName = getMonthLabelPT(first.getMonth());
+      buckets.push({
+        startISO,
+        endISO,
+        label: mName,
+        subLabel: String(first.getFullYear()).slice(2),
+        fullLabel: `${mName}/${first.getFullYear()}`
+      });
+    }
   }
 
-  const maxKcal = Math.max(300, ...days.map(d => d.kcal));
+  return buckets;
+}
+
+/**
+ * Renderiza o conteúdo interno de qualquer gráfico interativo
+ */
+function buildInteractiveWidgetHTML(type, period, offset, payload) {
+  if (type === "weight") {
+    return renderWeightChart(payload.entries || [], payload.targetWeight || null, Boolean(payload.compact), period);
+  }
+
+  const buckets = buildPeriodBuckets(period, offset);
+  const startLabel = period === "year" ? buckets[0].fullLabel : formatDayMonthBR(buckets[0].startISO);
+  const endLabel = period === "year" ? buckets[buckets.length - 1].fullLabel : formatDayMonthBR(buckets[buckets.length - 1].endISO);
+  const rangeTitle = `${startLabel} até ${endLabel}`;
+
+  const foodByDay = payload.foodByDay || {};
+  const workoutByDay = payload.workoutByDay || {};
+  const tdee = Number(payload.tdee || 0);
+  const goal = payload.goal || "lose";
+
+  let values = [];
+  let subtitleText = "";
+  let emptyNotice = "";
+
+  if (type === "dietDeficit") {
+    values = buckets.map(b => {
+      let sum = 0;
+      Object.entries(foodByDay).forEach(([iso, intake]) => {
+        if (iso >= b.startISO && iso <= b.endISO && intake > 0) {
+          sum += Math.round(tdee - Number(intake));
+        }
+      });
+      return sum;
+    });
+    const total = values.reduce((s, v) => s + v, 0);
+    const bal = formatCalorieBalance(total, goal);
+    subtitleText = bal.fullText;
+    emptyNotice = `Sem refeições registradas entre ${startLabel} e ${endLabel}.`;
+  } else if (type === "totalDeficit") {
+    values = buckets.map(b => {
+      let bDiet = 0;
+      let bWork = 0;
+      Object.entries(foodByDay).forEach(([iso, intake]) => {
+        if (iso >= b.startISO && iso <= b.endISO && intake > 0) {
+          bDiet += Math.round(tdee - Number(intake));
+        }
+      });
+      Object.entries(workoutByDay).forEach(([iso, burn]) => {
+        if (iso >= b.startISO && iso <= b.endISO) {
+          bWork += Math.round(Number(burn));
+        }
+      });
+      return bDiet + bWork;
+    });
+    subtitleText = "";
+    emptyNotice = `Sem registros entre ${startLabel} e ${endLabel}.`;
+  } else if (type === "workouts") {
+    let sessions = 0;
+    const rawLogs = payload.workoutLogs || [];
+    values = buckets.map(b => {
+      let burn = 0;
+      rawLogs.forEach(w => {
+        if (w.log_date >= b.startISO && w.log_date <= b.endISO) {
+          burn += Math.round(Number(w.calories_burned || 0));
+          sessions++;
+        }
+      });
+      return burn;
+    });
+    const total = values.reduce((s, v) => s + v, 0);
+    subtitleText = sessions === 1
+      ? `Estimativa de ${total} calorias queimadas no último treino`
+      : `Estimativa de ${total} calorias queimadas nos últimos ${sessions} treinos`;
+    emptyNotice = `Sem treinos entre ${startLabel} e ${endLabel}.`;
+  }
+
+  const colsClass = period === "month" ? "bars-cols-5" : period === "year" ? "bars-cols-12" : "";
+  const nonZeroCount = values.filter(v => v !== 0).length;
+  const maxAbs = Math.max(250, ...values.map(v => Math.abs(v)));
 
   return `
-    <div class="weekly-bars">
-      ${days.map(d => {
-        const hPct = d.kcal > 0 ? Math.max(18, Math.round((d.kcal / maxKcal) * 100)) : 10;
+    <div class="wchart-header">
+      ${period === "week" ? `
+        <button type="button" class="btn-icon" data-hc-nav="1" title="7 dias anteriores">
+          <i data-lucide="chevron-left" width="16"></i>
+        </button>
+      ` : `<span style="width:34px"></span>`}
+
+      <div class="wchart-range-info">
+        <div class="wchart-range-title">${rangeTitle}</div>
+        ${subtitleText ? `<div class="wchart-range-sub">${subtitleText}</div>` : ""}
+      </div>
+
+      ${period === "week" ? `
+        <button type="button" class="btn-icon" data-hc-nav="-1" ${offset === 0 ? "disabled" : ""} title="Avançar 7 dias">
+          <i data-lucide="chevron-right" width="16"></i>
+        </button>
+      ` : `<span style="width:34px"></span>`}
+    </div>
+
+    <div class="weekly-bars ${colsClass}">
+      ${buckets.map((b, idx) => {
+        const val = Math.round(values[idx] || 0);
+        const absVal = Math.abs(val);
+        const hPct = absVal > 0 ? Math.max(16, Math.round((absVal / maxAbs) * 100)) : 8;
+
+        let barColor = "";
+        let tipLabel = `${val} kcal`;
+        if (val !== 0) {
+          if (type === "workouts") {
+            barColor = "active";
+            tipLabel = `-${val} kcal`;
+          } else {
+            const bInfo = formatCalorieBalance(val, goal);
+            tipLabel = bInfo.fullText;
+            barColor = bInfo.isFavorable
+              ? (type === "dietDeficit" ? "violet-active" : "emerald-active")
+              : "neg-active";
+          }
+        }
+
+        const displayVal = val !== 0
+          ? (period === "year" && absVal >= 1000 ? `${(absVal / 1000).toFixed(1)}k` : `${absVal}`)
+          : "";
+
         return `
-          <div class="wbar-col" title="${d.kcal} kcal">
-            <span class="wbar-val">${d.kcal > 0 ? d.kcal : ""}</span>
+          <div class="wbar-col" title="${b.fullLabel}: ${tipLabel}">
+            <span class="wbar-val">${displayVal}</span>
             <div class="wbar-track">
-              <div class="wbar-fill ${d.active ? "active" : ""}" style="height:${hPct}%"></div>
+              <div class="wbar-fill ${barColor}" style="height:${hPct}%"></div>
             </div>
-            <span class="wbar-day ${d.active ? "active" : ""}">${d.label}</span>
+            <span class="wbar-day ${val !== 0 ? "active" : ""}">${b.label}${period === "week" ? `<br/>${b.subLabel}` : ""}</span>
           </div>
         `;
       }).join("")}
     </div>
+
+    ${nonZeroCount === 0
+      ? `<div class="chart-notice"><i data-lucide="info" width="14"></i> ${emptyNotice}</div>`
+      : ""}
   `;
 }
 
 /**
- * Gráfico de barras horizontais das últimas sessões de treino
+ * Cria um widget de gráfico interativo autônomo
  */
-export function renderWorkoutHistoryChart(historyDesc = []) {
-  const recent = [...historyDesc].slice(0, 6).reverse();
-  if (!recent.length) return "";
-
-  const maxCal = Math.max(200, ...recent.map(h => Number(h.calories_burned)));
-
+export function renderInteractiveChartWidget({ widgetId, type, period = "week", payload = {} }) {
+  const encoded = encodeURIComponent(JSON.stringify(payload));
   return `
-    <div class="session-bars">
-      ${recent.map(h => {
-        const kcal = Math.round(Number(h.calories_burned));
-        const pct = Math.max(15, Math.round((kcal / maxCal) * 100));
-        return `
-          <div class="sbar-col">
-            <span class="sbar-top">${kcal}</span>
-            <div class="sbar-track">
-              <div class="sbar-fill" style="height:${pct}%"></div>
-            </div>
-            <span class="sbar-date">${formatShortDateBR(h.log_date)}</span>
-          </div>
-        `;
-      }).join("")}
+    <div class="hc-chart-widget" data-hc-widget="${widgetId}" data-hc-type="${type}" data-period="${period}" data-offset="0" data-payload="${encoded}">
+      ${buildInteractiveWidgetHTML(type, period, 0, payload)}
     </div>
   `;
+}
+
+if (typeof window !== "undefined" && !window.__hcWidgetBound) {
+  window.__hcWidgetBound = true;
+  window.addEventListener("hc:rerender-widget", e => {
+    const widget = e.detail?.widget;
+    if (!widget) return;
+    const type = widget.dataset.hcType;
+    const period = widget.dataset.period || "week";
+    const offset = Number(widget.dataset.offset || 0);
+    const payload = JSON.parse(decodeURIComponent(widget.dataset.payload || "%7B%7D"));
+    widget.innerHTML = buildInteractiveWidgetHTML(type, period, offset, payload);
+    refreshIcons();
+  });
 }

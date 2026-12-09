@@ -1,48 +1,52 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-theme="light">
+<html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#F4F6F8" id="meta-theme-color" />
-  <title>Health&amp;Care</title>
-  <link rel="manifest" href="/manifest.json" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" id="meta-theme-color" content="#E5EAF1" />
+  <title>Vitae — Saúde, dieta e movimento</title>
+  <link rel="icon" type="image/png" href="./images/logovitae.png" />
+  <link rel="apple-touch-icon" href="./images/logovitae.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./src/styles.css" />
 </head>
 <body>
   <div id="toast" class="toast hidden"></div>
 
-  <!-- Container de Autenticação e Questionário -->
-  <div id="auth-screen" class="auth-wrapper"></div>
-
-  <!-- Container Principal do App -->
-  <div id="main-app" class="app-container hidden">
-    <main id="page-content"></main>
-
-    <nav class="floating-nav" aria-label="Navegação principal">
-      <button class="nav-btn" data-nav="weight">
-        <i data-lucide="scale"></i><span>Peso</span>
-      </button>
-      <button class="nav-btn" data-nav="nutrition">
-        <i data-lucide="utensils"></i><span>Nutrição</span>
-      </button>
-      <button class="nav-btn nav-btn-center" data-nav="dashboard" title="Dashboard">
-        <i data-lucide="layout-dashboard"></i>
-      </button>
-      <button class="nav-btn" data-nav="workouts">
-        <i data-lucide="dumbbell"></i><span>Treinos</span>
-      </button>
-      <button class="nav-btn" data-nav="profile">
-        <i data-lucide="user"></i><span>Perfil</span>
-      </button>
-    </nav>
-  </div>
-
-  <!-- Modal Global -->
   <div id="modal-backdrop" class="modal-backdrop hidden">
     <div class="modal-card" id="modal-body"></div>
   </div>
 
-  <script type="module" src="/src/main.js"></script>
+  <section id="auth-screen" class="auth-wrapper hidden"></section>
+
+  <div id="main-app" class="hidden">
+    <main id="page-content" class="app-container"></main>
+
+    <nav class="floating-nav" id="floating-nav">
+      <button type="button" class="nav-btn" data-nav="weight" data-page="weight">
+        <i data-lucide="scale" width="20"></i>
+        <span>Peso</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="nutrition" data-page="nutrition">
+        <i data-lucide="utensils" width="20"></i>
+        <span>Dieta</span>
+      </button>
+      <button type="button" class="nav-btn nav-btn-center active" data-nav="dashboard" data-page="dashboard" title="Início">
+        <i data-lucide="layout-dashboard" width="22"></i>
+      </button>
+      <button type="button" class="nav-btn" data-nav="workouts" data-page="workouts">
+        <i data-lucide="dumbbell" width="20"></i>
+        <span>Treinos</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="profile" data-page="profile">
+        <i data-lucide="user" width="20"></i>
+        <span>Perfil</span>
+      </button>
+    </nav>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
 </body>
 </html>

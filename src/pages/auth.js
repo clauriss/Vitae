@@ -1,6 +1,15 @@
 import { supabase } from "../services/supabase.js";
 import { store } from "../utils/store.js";
-import { toast, refreshIcons } from "../utils/ui.js";
+import {
+  toast,
+  refreshIcons,
+  renderIOSWheelPicker,
+  bindIOSWheelPicker,
+  renderIOSInlineDateField,
+  bindIOSInlineDateField,
+  setIOSInlineDateValue,
+  withButtonLoader
+} from "../utils/ui.js";
 import { HealthCalc } from "../utils/calculations.js";
 
 const obData = {
@@ -16,37 +25,23 @@ const obData = {
 
 export function renderAuthScreen(initialView = "landing") {
   const container = document.getElementById("auth-screen");
-  const months = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
   const curYear = new Date().getFullYear();
-
-  const dayOpts = Array.from({ length: 31 }, (_, i) => {
-    const v = String(i + 1).padStart(2, "0");
-    return `<option value="${v}" ${v === obData.day ? "selected" : ""}>${i + 1}</option>`;
-  }).join("");
-
-  const monthOpts = months.map((m, i) => {
-    const v = String(i + 1).padStart(2, "0");
-    return `<option value="${v}" ${v === obData.month ? "selected" : ""}>${m}</option>`;
-  }).join("");
-
-  const yearOpts = Array.from({ length: curYear - 1934 }, (_, i) => {
-    const y = String(curYear - 12 - i);
-    return `<option value="${y}" ${y === obData.year ? "selected" : ""}>${y}</option>`;
-  }).join("");
 
   container.innerHTML = `
     <div class="auth-card">
       <div class="brand-header">
-        <div class="brand-mark"><i data-lucide="heart-pulse"></i></div>
-        <div>
-          <div class="brand-title">Health<span>&amp;</span>Care</div>
-          <div class="subtitle">Saúde, nutrição e performance</div>
+        <div class="brand-left">
+          <img src="./images/logovitae.png" alt="Vitae" class="brand-logo" />
+          <div>
+            <div class="brand-title">Vitae</div>
+            <div class="subtitle">Saúde, dieta e movimento</div>
+          </div>
         </div>
       </div>
 
       <div id="view-landing" class="${initialView === "landing" ? "" : "hidden"}">
-        <h2>Bem-vindo ao seu painel de saúde</h2>
-        <p class="subtitle">Controle metabolismo, peso, macronutrientes e treinos com métricas clínicas.</p>
+        <h2>Bem-vindo</h2>
+        <p class="subtitle">Acompanhe peso, alimentação, macros e treinos com clareza.</p>
         <div class="mt-2">
           <button class="btn btn-primary btn-block" data-view="login">
             <i data-lucide="log-in"></i> Entrar na conta
@@ -59,7 +54,7 @@ export function renderAuthScreen(initialView = "landing") {
 
       <form id="view-login" class="${initialView === "login" ? "" : "hidden"}">
         <h2>Entrar</h2>
-        <p class="subtitle">Acesse diretamente seu dashboard</p>
+        <p class="subtitle">Acesse seu painel</p>
         <div class="form-group mt-2">
           <label>E-mail</label>
           <input type="email" id="login-email" required placeholder="voce@email.com" />
@@ -68,13 +63,13 @@ export function renderAuthScreen(initialView = "landing") {
           <label>Senha</label>
           <input type="password" id="login-password" required placeholder="Sua senha" />
         </div>
-        <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+        <button type="submit" class="btn btn-primary btn-block" id="btn-login-submit">Entrar</button>
         <button type="button" class="btn btn-secondary btn-block mt-1" data-view="landing">Voltar</button>
       </form>
 
       <form id="view-signup" class="${initialView === "signup" ? "" : "hidden"}">
         <span class="badge badge-info">Passo 1 de 5</span>
-        <h2 class="mt-1">Criar sua conta</h2>
+        <h2 class="mt-1">Criar conta</h2>
         <div class="form-group mt-2">
           <label>Nome completo</label>
           <input type="text" id="signup-name" required placeholder="Seu nome" />
@@ -91,34 +86,36 @@ export function renderAuthScreen(initialView = "landing") {
           <label>Confirmar senha</label>
           <input type="password" id="signup-pass2" minlength="6" required />
         </div>
-        <button type="submit" class="btn btn-primary btn-block">Continuar</button>
+        <button type="submit" class="btn btn-primary btn-block" id="btn-signup-submit">Continuar</button>
         <button type="button" class="btn btn-secondary btn-block mt-1" data-view="landing">Voltar</button>
       </form>
 
       <div id="view-verify-email" class="${initialView === "verify-email" ? "" : "hidden"}">
-        <span class="badge badge-ok">Confirmação enviada</span>
-        <h2 class="mt-1">Verifique seu e-mail</h2>
+        <span class="badge badge-ok">Link enviado</span>
+        <h2 class="mt-1">Confirme seu e-mail</h2>
         <p class="subtitle mt-1">
           Enviamos um link para <strong id="verify-email-display"></strong>.
-          Ao clicar no link do e-mail, sua conta será confirmada e retornará automaticamente para concluir o questionário.
+          Clique nele para confirmar sua conta e concluir o cadastro.
         </p>
-        <button class="btn btn-secondary btn-block mt-2" data-view="login">Já confirmei / Fazer login</button>
+        <button class="btn btn-secondary btn-block mt-2" data-view="login">Já confirmei / Entrar</button>
       </div>
 
       <div id="view-step-2" class="${initialView === "step-2" ? "" : "hidden"}">
         <span class="badge badge-info">Passo 2 de 5</span>
         <h2 class="mt-1">Dados biológicos</h2>
-        <p class="subtitle">Base para o cálculo da Taxa Metabólica Basal.</p>
+        <p class="subtitle">Base para calcular seu gasto energético.</p>
         <div class="form-group mt-2">
           <label>Data de nascimento</label>
-          <div class="date-select-grid">
-            <select id="ob-day">${dayOpts}</select>
-            <select id="ob-month">${monthOpts}</select>
-            <select id="ob-year">${yearOpts}</select>
-          </div>
+          ${renderIOSWheelPicker("ob-birth", `${obData.year}-${obData.month}-${obData.day}`, {
+            minYear: 1935,
+            maxYear: curYear - 12
+          })}
+          <input type="hidden" id="ob-day" value="${obData.day}" />
+          <input type="hidden" id="ob-month" value="${obData.month}" />
+          <input type="hidden" id="ob-year" value="${obData.year}" />
         </div>
         <div class="form-group">
-          <label>Sexo biológico</label>
+          <label>Sexo</label>
           <div class="grid-2" id="ob-sex-grid">
             <div class="option-card ${obData.sex === "F" ? "active" : ""}" data-sex="F">
               <span>Feminino</span>
@@ -162,28 +159,28 @@ export function renderAuthScreen(initialView = "landing") {
 
       <div id="view-step-4" class="${initialView === "step-4" ? "" : "hidden"}">
         <span class="badge badge-info">Passo 4 de 5</span>
-        <h2 class="mt-1">Nível de atividade diária</h2>
+        <h2 class="mt-1">Atividade diária</h2>
         <div class="option-grid mt-2" id="ob-activity-list">
           <div class="option-card active" data-val="1.2">
             <div><strong>Sedentário</strong><div class="text-muted">Pouco ou nenhum exercício</div></div>
             <span class="badge badge-info">1.2x</span>
           </div>
           <div class="option-card" data-val="1.375">
-            <div><strong>Levemente ativo</strong><div class="text-muted">Exercício leve 1-3 dias/sem</div></div>
+            <div><strong>Levemente ativo</strong><div class="text-muted">Exercício leve 1–3 dias/sem</div></div>
             <span class="badge badge-info">1.37x</span>
           </div>
           <div class="option-card" data-val="1.55">
-            <div><strong>Moderadamente ativo</strong><div class="text-muted">Treino moderado 3-5 dias/sem</div></div>
+            <div><strong>Moderadamente ativo</strong><div class="text-muted">Treino moderado 3–5 dias/sem</div></div>
             <span class="badge badge-info">1.55x</span>
           </div>
           <div class="option-card" data-val="1.725">
-            <div><strong>Muito ativo</strong><div class="text-muted">Treino intenso 6-7 dias/sem</div></div>
+            <div><strong>Muito ativo</strong><div class="text-muted">Treino intenso 6–7 dias/sem</div></div>
             <span class="badge badge-info">1.72x</span>
           </div>
         </div>
         <div class="grid-2 mt-2">
-          <div class="stat-box"><div class="stat-label">TMB Basal</div><div class="stat-value" id="ob-tmb-preview">0 kcal</div></div>
-          <div class="stat-box"><div class="stat-label">Gasto Diário (GET)</div><div class="stat-value" id="ob-tdee-preview">0 kcal</div></div>
+          <div class="stat-box"><div class="stat-label">Repouso</div><div class="stat-value" id="ob-tmb-preview">0 kcal</div></div>
+          <div class="stat-box"><div class="stat-label">Gasto Diário</div><div class="stat-value" id="ob-tdee-preview">0 kcal</div></div>
         </div>
         <div class="grid-2 mt-2">
           <button class="btn btn-secondary" data-view="step-3">Voltar</button>
@@ -207,8 +204,14 @@ export function renderAuthScreen(initialView = "landing") {
             <div id="ob-weight-alert" class="alert-box hidden"></div>
           </div>
           <div class="form-group">
-            <label>Data meta para alcançar</label>
-            <input type="date" id="ob-target-date" />
+            <label>Data meta (opcional)</label>
+            ${renderIOSInlineDateField({
+              id: "ob-target-date",
+              value: "",
+              placeholder: "Selecionar data meta",
+              minYear: curYear,
+              maxYear: curYear + 5
+            })}
             <div id="ob-date-alert" class="alert-box hidden"></div>
           </div>
         </div>
@@ -301,7 +304,7 @@ function validateGoalInputs() {
         </div>
       `;
       document.getElementById("btn-accept-d").onclick = () => {
-        document.getElementById("ob-target-date").value = dCheck.suggestedDate;
+        setIOSInlineDateValue(document.getElementById("auth-screen"), "ob-target-date", dCheck.suggestedDate);
         dAlert.classList.add("hidden");
       };
       document.getElementById("btn-keep-d").onclick = () => {
@@ -321,37 +324,57 @@ function bindAuthEvents(container) {
     btn.addEventListener("click", () => switchAuthView(btn.dataset.view));
   });
 
-  document.getElementById("view-login").addEventListener("submit", async e => {
-    e.preventDefault();
-    const email = document.getElementById("login-email").value.trim();
-    const password = document.getElementById("login-password").value;
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) toast("E-mail ou senha inválidos.");
+  bindIOSWheelPicker(container, "ob-birth", `${obData.year}-${obData.month}-${obData.day}`, (_, parts) => {
+    obData.day = parts.day;
+    obData.month = parts.month;
+    obData.year = parts.year;
+    document.getElementById("ob-day").value = parts.day;
+    document.getElementById("ob-month").value = parts.month;
+    document.getElementById("ob-year").value = parts.year;
   });
 
-  document.getElementById("view-signup").addEventListener("submit", async e => {
+  bindIOSInlineDateField(container, "ob-target-date", () => {
+    obData.ignoreDateWarning = false;
+    validateGoalInputs();
+  });
+
+  document.getElementById("view-login").addEventListener("submit", e => {
     e.preventDefault();
-    const name = document.getElementById("signup-name").value.trim();
-    const email = document.getElementById("signup-email").value.trim();
-    const p1 = document.getElementById("signup-pass1").value;
-    const p2 = document.getElementById("signup-pass2").value;
+    const btn = document.getElementById("btn-login-submit");
+    withButtonLoader(btn, async () => {
+      const email = document.getElementById("login-email").value.trim();
+      const password = document.getElementById("login-password").value;
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) toast("E-mail ou senha inválidos.");
+    });
+  });
 
-    if (p1 !== p2) return toast("As senhas não coincidem.");
+  document.getElementById("view-signup").addEventListener("submit", e => {
+    e.preventDefault();
+    const btn = document.getElementById("btn-signup-submit");
+    withButtonLoader(btn, async () => {
+      const name = document.getElementById("signup-name").value.trim();
+      const email = document.getElementById("signup-email").value.trim();
+      const p1 = document.getElementById("signup-pass1").value;
+      const p2 = document.getElementById("signup-pass2").value;
 
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password: p1,
-      options: {
-        emailRedirectTo: window.location.origin,
-        data: { full_name: name }
+      if (p1 !== p2) return toast("As senhas não coincidem.");
+
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password: p1,
+        options: {
+          emailRedirectTo: window.location.origin,
+          data: { full_name: name }
+        }
+      });
+
+      if (error) return toast(error.message);
+      if (!data.session) {
+        document.getElementById("verify-email-display").textContent = email;
+        switchAuthView("verify-email");
       }
     });
-
-    if (error) return toast(error.message);
-    if (!data.session) {
-      document.getElementById("verify-email-display").textContent = email;
-      switchAuthView("verify-email");
-    }
   });
 
   document.querySelectorAll("#ob-sex-grid .option-card").forEach(card => {
@@ -421,12 +444,9 @@ function bindAuthEvents(container) {
     obData.ignoreWeightWarning = false;
     validateGoalInputs();
   });
-  document.getElementById("ob-target-date").addEventListener("change", () => {
-    obData.ignoreDateWarning = false;
-    validateGoalInputs();
-  });
 
-  document.getElementById("btn-finish-ob").addEventListener("click", async () => {
+  const finishBtn = document.getElementById("btn-finish-ob");
+  finishBtn.addEventListener("click", () => withButtonLoader(finishBtn, async () => {
     const birth = `${document.getElementById("ob-year").value}-${document.getElementById("ob-month").value}-${document.getElementById("ob-day").value}`;
     const height = Number(document.getElementById("ob-height").value);
     const weight = Number(document.getElementById("ob-weight").value);
@@ -436,11 +456,11 @@ function bindAuthEvents(container) {
       if (!rawTarget) return toast("Informe o peso desejado.");
       if (obData.goal === "gain" && rawTarget <= weight) {
         validateGoalInputs();
-        return toast(`Para ganhar peso, informe um valor maior que ${weight} kg.`);
+        return toast(`Informe um valor maior que ${weight} kg.`);
       }
       if (obData.goal === "lose" && rawTarget >= weight) {
         validateGoalInputs();
-        return toast(`Para perder peso, informe um valor menor que ${weight} kg.`);
+        return toast(`Informe um valor menor que ${weight} kg.`);
       }
     }
 
@@ -471,7 +491,6 @@ function bindAuthEvents(container) {
       .single();
 
     if (error) {
-      console.error("Erro Supabase profiles:", error);
       return toast(`Erro ao salvar: ${error.message}`);
     }
 
@@ -485,5 +504,5 @@ function bindAuthEvents(container) {
     document.getElementById("auth-screen").classList.add("hidden");
     document.getElementById("main-app").classList.remove("hidden");
     store.navigate("dashboard");
-  });
+  }));
 }
