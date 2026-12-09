@@ -1413,3 +1413,52 @@ details.food-item summary::-webkit-details-marker { display: none; }
 .mt-1 { margin-top: 8px; }
 .mt-2 { margin-top: 16px; }
 .text-muted { color: var(--text-muted); font-size: 0.84rem; }
+/* =========================================================================
+   AJUSTE RESPONSIVO MOBILE (TELAS ATÉ 600PX) — MANTÉM O DESKTOP INTACTO
+   ========================================================================= */
+@media (max-width: 600px) {
+  html {
+    font-size: 14px; /* Reduz proporcionalmente títulos, textos e paddings em rem */
+  }
+
+  .app-container {
+    padding: 14px 12px 96px;
+  }
+
+  /* Compacta todos os cards sem mexer na aparência */
+  .card,
+  [class*="card"] {
+    padding: 14px !important;
+    border-radius: 16px;
+  }
+
+  /* Reduz títulos gigantes no topo das páginas */
+  h1 {
+    font-size: 1.35rem !important;
+    line-height: 1.2;
+  }
+
+  h2 {
+    font-size: 1.1rem !important;
+  }
+
+  h3 {
+    font-size: 0.98rem !important;
+  }
+
+  /* Deixa os botões mais enxutos e alinhados */
+  button {
+    font-size: 0.85rem;
+  }
+
+  /* Menu flutuante inferior mais discreto no celular */
+  .floating-nav {
+    padding: 6px 10px;
+    bottom: 12px;
+    gap: 4px;
+  }
+
+  .nav-btn span {
+    font-size: 0.68rem;
+  }
+}
