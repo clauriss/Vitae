@@ -99,24 +99,7 @@ npm run dev
 
 ## Capturas de Tela
 
-> Substitua os caminhos abaixo pelos arquivos de imagem do seu projeto (ex.: `assets/01-dashboard.png`).
 
-### Dashboard
 
-![Dashboard](./assets/dashboard.png)
 
-### Gerenciamento de Peso
-
-![Gerenciamento de Peso](./assets/peso.png)
-
-### Alimentação e Hidratação
-
-![Alimentação e Hidratação](./assets/alimentacao.png)
-
-### Treinos
-
-![Treinos](./assets/treinos.png)
-
-### Perfil e Tema
-
-![Perfil e Tema](./assets/perfil.png)
+![Dashboard](./assets/01dashboard.jpeg).![Dashboard](./assets/02dashboard.jpeg).![Dashboard](./assets/12.png).![Dashboard](./assets/13dashboard.png).
