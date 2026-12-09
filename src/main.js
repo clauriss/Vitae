@@ -49,6 +49,7 @@ async function handleAuthenticatedUser(user) {
 }
 
 async function bootstrap() {
+  document.getElementById("auth-screen").classList.remove("hidden");
   renderAuthScreen("landing");
   refreshIcons();
 
@@ -76,9 +77,13 @@ async function bootstrap() {
     if (e.target.id === "modal-backdrop") closeModal();
   });
 
-  const { data: { session } } = await supabase.auth.getSession();
-  if (session?.user) {
-    await handleAuthenticatedUser(session.user);
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user) {
+      await handleAuthenticatedUser(session.user);
+    }
+  } catch (err) {
+    console.error("Erro ao verificar sessão:", err);
   }
 
   supabase.auth.onAuthStateChange(async (event, session) => {
