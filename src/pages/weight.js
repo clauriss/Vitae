@@ -59,48 +59,54 @@ export async function renderWeight() {
       const estDays = Math.ceil((Math.abs(remaining) / Math.abs(weeklyRate)) * 7);
       forecastText = `Nesse ritmo (${Math.abs(weeklyRate).toFixed(2)} kg/semana), você chegará ao peso desejado em até ${estDays} dias!`;
     } else if (remaining === 0) {
-      forecastText = "Parabéns! Você atingiu a sua meta de peso.";
+      forecastText = "Você atingiu a sua meta de peso.";
     }
   }
 
   const tagList = tags?.length ? tags : [{ label: "Em jejum" }];
 
   container.innerHTML = `
-    <h1>Gerenciamento de Peso</h1>
+    <div class="row-between">
+      <div>
+        <div class="subtitle">Evolução corporal</div>
+        <h1>Gerenciamento de Peso</h1>
+      </div>
+      <div class="icon-pill icon-mint"><i data-lucide="scale" width="18"></i></div>
+    </div>
 
     <div class="card mt-2">
       <div class="grid-2">
         <div class="stat-box"><div class="stat-label">Peso Atual</div><div class="stat-value">${curW.toFixed(1)} kg</div></div>
         <div class="stat-box"><div class="stat-label">Meta</div><div class="stat-value">${tarW.toFixed(1)} kg</div></div>
         <div class="stat-box"><div class="stat-label">Kgs Perdidos</div><div class="stat-value">${kgsLost >= 0 ? kgsLost : `+${Math.abs(kgsLost)}`} kg</div></div>
-        <div class="stat-box"><div class="stat-label">Média Peso / Semanal</div><div class="stat-value">${avgW} kg <span class="text-muted">(${weeklyRate.toFixed(2)}/sem)</span></div></div>
+        <div class="stat-box"><div class="stat-label">Média / Semanal</div><div class="stat-value">${avgW} kg <span class="text-muted">(${weeklyRate.toFixed(2)}/sem)</span></div></div>
       </div>
-      <div class="alert-box mt-1" style="border-color:var(--primary);background:var(--primary-soft);color:var(--text)">
+      <div class="forecast-banner mt-2">
         ${forecastText}
       </div>
     </div>
 
     <div class="card">
-      <h3>Nova pesagem</h3>
-      <div class="grid-2 mt-1">
+      <h3>Registrar nova pesagem</h3>
+      <div class="grid-2 mt-2">
         <div class="form-group">
           <label>Peso (kg)</label>
-          <input type="number" step="0.05" id="w-input" placeholder="${curW}" />
+          <input type="number" step="0.05" id="w-input" placeholder="${curW.toFixed(2)}" />
         </div>
         <div class="form-group">
-          <label>Data</label>
+          <label>Data da medição</label>
           <input type="date" id="w-date" value="${getTodayISO()}" />
         </div>
       </div>
       <div class="form-group">
-        <label>Banner</label>
+        <label>Banner de contexto</label>
         <input type="hidden" id="w-tag" value="${tagList[0].label}" />
         <div class="chip-row" id="w-tag-chips">
           ${tagList.map((t, i) => `<span class="chip ${i === 0 ? "active" : ""}" data-tag="${t.label}">${t.label}</span>`).join("")}
           <span class="chip" id="btn-new-tag">+ Criar banner</span>
         </div>
       </div>
-      <button class="btn btn-primary btn-block" id="btn-save-weight">Registrar pesagem</button>
+      <button class="btn btn-primary btn-block" id="btn-save-weight">Salvar pesagem</button>
     </div>
 
     <div class="card">
@@ -117,12 +123,18 @@ export async function renderWeight() {
           return `
             <div class="list-item">
               <div>
-                <strong>${Number(item.weight_kg).toFixed(2)} kg</strong> <span class="badge badge-info">${item.tag || "Em jejum"}</span>
-                <div class="text-muted">${formatDateBR(item.log_date)} • ${diffHtml}</div>
+                <div class="weight-entry-top">
+                  <strong style="font-size:1.05rem">${Number(item.weight_kg).toFixed(2)} kg</strong>
+                  <span class="badge badge-info">${item.tag || "Em jejum"}</span>
+                </div>
+                <div class="weight-entry-meta">
+                  <span>${formatDateBR(item.log_date)}</span>
+                  ${diffHtml}
+                </div>
               </div>
-              <div style="display:flex;gap:6px">
-                <button class="btn-icon" data-edit-w='${JSON.stringify(item)}'><i data-lucide="pencil" width="15"></i></button>
-                <button class="btn-icon" data-del-w="${item.id}"><i data-lucide="trash-2" width="15"></i></button>
+              <div style="display:flex;gap:8px;flex-shrink:0">
+                <button class="btn-icon" data-edit-w='${JSON.stringify(item)}' title="Editar"><i data-lucide="pencil" width="15"></i></button>
+                <button class="btn-icon" data-del-w="${item.id}" title="Excluir"><i data-lucide="trash-2" width="15"></i></button>
               </div>
             </div>
           `;
@@ -131,7 +143,6 @@ export async function renderWeight() {
     </div>
   `;
 
-  // Eventos
   container.querySelectorAll("[data-tag]").forEach(chip => {
     chip.addEventListener("click", () => {
       document.getElementById("w-tag").value = chip.dataset.tag;
@@ -179,9 +190,9 @@ export async function renderWeight() {
       openModal(`
         <h3>Editar pesagem</h3>
         <div class="form-group mt-2"><label>Peso (kg)</label><input type="number" step="0.05" id="ed-w" value="${item.weight_kg}" /></div>
-        <div class="form-group"><label>Data</label><input type="date" id="ed-d" value="${item.log_date}" /></div>
+        <div class="form-group"><label>Data da medição</label><input type="date" id="ed-d" value="${item.log_date}" /></div>
         <div class="form-group"><label>Banner</label><input type="text" id="ed-t" value="${item.tag || "Em jejum"}" /></div>
-        <button class="btn btn-primary btn-block" id="btn-upd-w">Salvar</button>
+        <button class="btn btn-primary btn-block" id="btn-upd-w">Salvar alterações</button>
       `, body => {
         body.querySelector("#btn-upd-w").addEventListener("click", async () => {
           await supabase.from("weight_logs").update({

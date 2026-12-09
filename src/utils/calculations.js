@@ -36,7 +36,23 @@ export const HealthCalc = {
     return { value: Number(bmi.toFixed(1)), label, badge, percent };
   },
 
-  validateTargetWeight(targetWeight, heightCm, goal) {
+  validateTargetWeight(targetWeight, heightCm, goal, currentWeight = null) {
+    if (goal === "gain" && currentWeight && targetWeight <= currentWeight) {
+      return {
+        valid: false,
+        blockSubmit: true,
+        message: `Seu objetivo é ganhar peso, mas ${targetWeight} kg é menor ou igual ao seu peso atual (${currentWeight} kg). Por favor, informe um valor maior.`
+      };
+    }
+
+    if (goal === "lose" && currentWeight && targetWeight >= currentWeight) {
+      return {
+        valid: false,
+        blockSubmit: true,
+        message: `Seu objetivo é perder peso, mas ${targetWeight} kg é maior ou igual ao seu peso atual (${currentWeight} kg). Por favor, informe um valor menor.`
+      };
+    }
+
     const h = heightCm / 100;
     const targetBmi = targetWeight / (h * h);
 

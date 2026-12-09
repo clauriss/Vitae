@@ -8,12 +8,10 @@ const obData = {
   month: "06",
   year: "2002",
   sex: "F",
-  height: "",
-  weight: "",
   activity: 1.2,
   goal: "maintain",
-  targetWeight: "",
-  targetDate: ""
+  ignoreWeightWarning: false,
+  ignoreDateWarning: false
 };
 
 export function renderAuthScreen(initialView = "landing") {
@@ -46,7 +44,6 @@ export function renderAuthScreen(initialView = "landing") {
         </div>
       </div>
 
-      <!-- Tela Inicial -->
       <div id="view-landing" class="${initialView === "landing" ? "" : "hidden"}">
         <h2>Bem-vindo ao seu painel de saúde</h2>
         <p class="subtitle">Controle metabolismo, peso, macronutrientes e treinos com métricas clínicas.</p>
@@ -60,7 +57,6 @@ export function renderAuthScreen(initialView = "landing") {
         </div>
       </div>
 
-      <!-- Login -->
       <form id="view-login" class="${initialView === "login" ? "" : "hidden"}">
         <h2>Entrar</h2>
         <p class="subtitle">Acesse diretamente seu dashboard</p>
@@ -76,7 +72,6 @@ export function renderAuthScreen(initialView = "landing") {
         <button type="button" class="btn btn-secondary btn-block mt-1" data-view="landing">Voltar</button>
       </form>
 
-      <!-- Passo 1: Cadastro -->
       <form id="view-signup" class="${initialView === "signup" ? "" : "hidden"}">
         <span class="badge badge-info">Passo 1 de 5</span>
         <h2 class="mt-1">Criar sua conta</h2>
@@ -100,7 +95,6 @@ export function renderAuthScreen(initialView = "landing") {
         <button type="button" class="btn btn-secondary btn-block mt-1" data-view="landing">Voltar</button>
       </form>
 
-      <!-- Confirmação de E-mail -->
       <div id="view-verify-email" class="${initialView === "verify-email" ? "" : "hidden"}">
         <span class="badge badge-ok">Confirmação enviada</span>
         <h2 class="mt-1">Verifique seu e-mail</h2>
@@ -111,7 +105,6 @@ export function renderAuthScreen(initialView = "landing") {
         <button class="btn btn-secondary btn-block mt-2" data-view="login">Já confirmei / Fazer login</button>
       </div>
 
-      <!-- Passo 2: Nascimento e Sexo -->
       <div id="view-step-2" class="${initialView === "step-2" ? "" : "hidden"}">
         <span class="badge badge-info">Passo 2 de 5</span>
         <h2 class="mt-1">Dados biológicos</h2>
@@ -127,14 +120,19 @@ export function renderAuthScreen(initialView = "landing") {
         <div class="form-group">
           <label>Sexo biológico</label>
           <div class="grid-2" id="ob-sex-grid">
-            <div class="option-card active" data-sex="F"><span>Feminino</span><i data-lucide="check-circle-2"></i></div>
-            <div class="option-card" data-sex="M"><span>Masculino</span><i data-lucide="circle"></i></div>
+            <div class="option-card ${obData.sex === "F" ? "active" : ""}" data-sex="F">
+              <span>Feminino</span>
+              <span class="sex-indicator"><i data-lucide="${obData.sex === "F" ? "check-circle-2" : "circle"}"></i></span>
+            </div>
+            <div class="option-card ${obData.sex === "M" ? "active" : ""}" data-sex="M">
+              <span>Masculino</span>
+              <span class="sex-indicator"><i data-lucide="${obData.sex === "M" ? "check-circle-2" : "circle"}"></i></span>
+            </div>
           </div>
         </div>
         <button class="btn btn-primary btn-block mt-2" id="btn-to-step-3">Próximo</button>
       </div>
 
-      <!-- Passo 3: Altura, Peso e IMC -->
       <div id="view-step-3" class="${initialView === "step-3" ? "" : "hidden"}">
         <span class="badge badge-info">Passo 3 de 5</span>
         <h2 class="mt-1">Medidas atuais</h2>
@@ -145,7 +143,7 @@ export function renderAuthScreen(initialView = "landing") {
           </div>
           <div class="form-group">
             <label>Peso atual (kg)</label>
-            <input type="number" step="0.1" id="ob-weight" placeholder="65.0" />
+            <input type="number" step="0.1" id="ob-weight" placeholder="57.0" />
           </div>
         </div>
         <div id="ob-bmi-card" class="bmi-box hidden">
@@ -162,7 +160,6 @@ export function renderAuthScreen(initialView = "landing") {
         </div>
       </div>
 
-      <!-- Passo 4: Rotina e GET -->
       <div id="view-step-4" class="${initialView === "step-4" ? "" : "hidden"}">
         <span class="badge badge-info">Passo 4 de 5</span>
         <h2 class="mt-1">Nível de atividade diária</h2>
@@ -194,7 +191,6 @@ export function renderAuthScreen(initialView = "landing") {
         </div>
       </div>
 
-      <!-- Passo 5: Objetivo e Metas -->
       <div id="view-step-5" class="${initialView === "step-5" ? "" : "hidden"}">
         <span class="badge badge-info">Passo 5 de 5</span>
         <h2 class="mt-1">Qual é o seu objetivo?</h2>
@@ -260,31 +256,63 @@ function validateGoalInputs() {
   const dAlert = document.getElementById("ob-date-alert");
 
   if (targetW && h) {
-    const wCheck = HealthCalc.validateTargetWeight(targetW, h, obData.goal);
+    const wCheck = HealthCalc.validateTargetWeight(targetW, h, obData.goal, curW);
     if (!wCheck.valid) {
-      wAlert.classList.remove("hidden");
-      wAlert.innerHTML = `${wCheck.message}<br><button type="button" class="btn btn-sm btn-secondary mt-1" id="btn-accept-w">Usar ${wCheck.suggested} kg</button>`;
-      document.getElementById("btn-accept-w").onclick = () => {
-        document.getElementById("ob-target-weight").value = wCheck.suggested;
-        validateGoalInputs();
-      };
+      if (wCheck.blockSubmit) {
+        wAlert.classList.remove("hidden");
+        wAlert.innerHTML = `<div>${wCheck.message}</div>`;
+      } else if (!obData.ignoreWeightWarning) {
+        wAlert.classList.remove("hidden");
+        wAlert.innerHTML = `
+          <div>${wCheck.message}</div>
+          <div class="grid-2 mt-1">
+            <button type="button" class="btn btn-sm btn-primary" id="btn-accept-w">Usar ${wCheck.suggested.toFixed(1)} kg</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="btn-keep-w">Manter ${targetW} kg</button>
+          </div>
+        `;
+        document.getElementById("btn-accept-w").onclick = () => {
+          document.getElementById("ob-target-weight").value = wCheck.suggested.toFixed(1);
+          wAlert.classList.add("hidden");
+          validateGoalInputs();
+        };
+        document.getElementById("btn-keep-w").onclick = () => {
+          obData.ignoreWeightWarning = true;
+          wAlert.classList.add("hidden");
+        };
+      } else {
+        wAlert.classList.add("hidden");
+      }
     } else {
       wAlert.classList.add("hidden");
     }
+  } else {
+    wAlert.classList.add("hidden");
   }
 
-  if (targetW && targetD) {
+  if (targetW && targetD && !obData.ignoreDateWarning) {
     const dCheck = HealthCalc.validateTargetDate(curW, targetW, targetD, obData.goal);
     if (!dCheck.valid) {
       dAlert.classList.remove("hidden");
-      dAlert.innerHTML = `${dCheck.message}<br><button type="button" class="btn btn-sm btn-secondary mt-1" id="btn-accept-d">Usar nova data</button>`;
+      dAlert.innerHTML = `
+        <div>${dCheck.message}</div>
+        <div class="grid-2 mt-1">
+          <button type="button" class="btn btn-sm btn-primary" id="btn-accept-d">Usar data sugerida</button>
+          <button type="button" class="btn btn-sm btn-secondary" id="btn-keep-d">Manter minha data</button>
+        </div>
+      `;
       document.getElementById("btn-accept-d").onclick = () => {
         document.getElementById("ob-target-date").value = dCheck.suggestedDate;
-        validateGoalInputs();
+        dAlert.classList.add("hidden");
+      };
+      document.getElementById("btn-keep-d").onclick = () => {
+        obData.ignoreDateWarning = true;
+        dAlert.classList.add("hidden");
       };
     } else {
       dAlert.classList.add("hidden");
     }
+  } else {
+    dAlert.classList.add("hidden");
   }
 }
 
@@ -293,7 +321,6 @@ function bindAuthEvents(container) {
     btn.addEventListener("click", () => switchAuthView(btn.dataset.view));
   });
 
-  // Login
   document.getElementById("view-login").addEventListener("submit", async e => {
     e.preventDefault();
     const email = document.getElementById("login-email").value.trim();
@@ -302,7 +329,6 @@ function bindAuthEvents(container) {
     if (error) toast("E-mail ou senha inválidos.");
   });
 
-  // Cadastro Passo 1
   document.getElementById("view-signup").addEventListener("submit", async e => {
     e.preventDefault();
     const name = document.getElementById("signup-name").value.trim();
@@ -328,23 +354,23 @@ function bindAuthEvents(container) {
     }
   });
 
-  // Passo 2: Sexo
   document.querySelectorAll("#ob-sex-grid .option-card").forEach(card => {
     card.addEventListener("click", () => {
       obData.sex = card.dataset.sex;
       document.querySelectorAll("#ob-sex-grid .option-card").forEach(c => {
         c.classList.remove("active");
-        c.querySelector("i").setAttribute("data-lucide", "circle");
+        const indicator = c.querySelector(".sex-indicator");
+        if (indicator) indicator.innerHTML = '<i data-lucide="circle"></i>';
       });
       card.classList.add("active");
-      card.querySelector("i").setAttribute("data-lucide", "check-circle-2");
+      const activeIndicator = card.querySelector(".sex-indicator");
+      if (activeIndicator) activeIndicator.innerHTML = '<i data-lucide="check-circle-2"></i>';
       refreshIcons();
     });
   });
 
   document.getElementById("btn-to-step-3").addEventListener("click", () => switchAuthView("step-3"));
 
-  // Passo 3: IMC ao digitar
   const updateBmi = () => {
     const h = Number(document.getElementById("ob-height").value);
     const w = Number(document.getElementById("ob-weight").value);
@@ -370,7 +396,6 @@ function bindAuthEvents(container) {
     switchAuthView("step-4");
   });
 
-  // Passo 4: Atividade
   document.querySelectorAll("#ob-activity-list .option-card").forEach(card => {
     card.addEventListener("click", () => {
       obData.activity = Number(card.dataset.val);
@@ -380,10 +405,11 @@ function bindAuthEvents(container) {
     });
   });
 
-  // Passo 5: Objetivo e Finalizar
   document.querySelectorAll("#ob-goal-grid .option-card").forEach(card => {
     card.addEventListener("click", () => {
       obData.goal = card.dataset.goal;
+      obData.ignoreWeightWarning = false;
+      obData.ignoreDateWarning = false;
       document.querySelectorAll("#ob-goal-grid .option-card").forEach(c => c.classList.remove("active"));
       card.classList.add("active");
       document.getElementById("ob-goal-details").classList.toggle("hidden", obData.goal === "maintain");
@@ -391,23 +417,45 @@ function bindAuthEvents(container) {
     });
   });
 
-  document.getElementById("ob-target-weight").addEventListener("input", validateGoalInputs);
-  document.getElementById("ob-target-date").addEventListener("change", validateGoalInputs);
+  document.getElementById("ob-target-weight").addEventListener("input", () => {
+    obData.ignoreWeightWarning = false;
+    validateGoalInputs();
+  });
+  document.getElementById("ob-target-date").addEventListener("change", () => {
+    obData.ignoreDateWarning = false;
+    validateGoalInputs();
+  });
 
   document.getElementById("btn-finish-ob").addEventListener("click", async () => {
     const birth = `${document.getElementById("ob-year").value}-${document.getElementById("ob-month").value}-${document.getElementById("ob-day").value}`;
     const height = Number(document.getElementById("ob-height").value);
     const weight = Number(document.getElementById("ob-weight").value);
-    const targetWeight = obData.goal === "maintain"
-      ? weight
-      : Number(document.getElementById("ob-target-weight").value) || weight;
+    const rawTarget = Number(document.getElementById("ob-target-weight").value);
+
+    if (obData.goal !== "maintain") {
+      if (!rawTarget) return toast("Informe o peso desejado.");
+      if (obData.goal === "gain" && rawTarget <= weight) {
+        validateGoalInputs();
+        return toast(`Para ganhar peso, informe um valor maior que ${weight} kg.`);
+      }
+      if (obData.goal === "lose" && rawTarget >= weight) {
+        validateGoalInputs();
+        return toast(`Para perder peso, informe um valor menor que ${weight} kg.`);
+      }
+    }
+
+    const targetWeight = obData.goal === "maintain" ? weight : rawTarget;
     const targetDate = obData.goal === "maintain"
       ? null
       : document.getElementById("ob-target-date").value || null;
 
+    const fullName = store.user.user_metadata?.full_name || store.profile?.full_name || "Usuário";
+
     const { data, error } = await supabase
       .from("profiles")
-      .update({
+      .upsert({
+        id: store.user.id,
+        full_name: fullName,
         birth_date: birth,
         sex: obData.sex,
         height_cm: height,
@@ -419,11 +467,13 @@ function bindAuthEvents(container) {
         target_date: targetDate,
         onboarding_completed: true
       })
-      .eq("id", store.user.id)
       .select()
       .single();
 
-    if (error) return toast("Erro ao salvar questionário.");
+    if (error) {
+      console.error("Erro Supabase profiles:", error);
+      return toast(`Erro ao salvar: ${error.message}`);
+    }
 
     await supabase.from("weight_logs").insert({
       user_id: store.user.id,
