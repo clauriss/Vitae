@@ -1,7 +1,8 @@
 import { supabase } from "../services/supabase.js";
 import { store } from "../utils/store.js";
 import { HealthCalc } from "../utils/calculations.js";
-import { toast, openModal, closeModal, getTodayISO, refreshIcons } from "../utils/ui.js";
+import { toast, openModal, closeModal, getTodayISO, renderThemeToggleBtn, refreshIcons } from "../utils/ui.js";
+import { renderProgressRing } from "../utils/charts.js";
 
 function shiftDate(offset) {
   const d = new Date(`${store.selectedDate}T00:00:00`);
@@ -33,22 +34,29 @@ export async function renderNutrition() {
   }), { cal: 0, p: 0, c: 0, g: 0, fib: 0 });
 
   const remainingCal = Math.round(met.dailyCalorieGoal - totals.cal);
+  const calPct = Math.min(100, Math.round((totals.cal / Math.max(1, met.dailyCalorieGoal)) * 100));
   const calOver = totals.cal > met.dailyCalorieGoal;
+
+  const totalMacroG = Math.max(1, totals.p + totals.c + totals.g + totals.fib);
+  const pShare = Math.round((totals.p / totalMacroG) * 100);
+  const cShare = Math.round((totals.c / totalMacroG) * 100);
+  const gShare = Math.round((totals.g / totalMacroG) * 100);
+  const fShare = Math.max(0, 100 - pShare - cShare - gShare);
 
   const waterList = waters || [];
   const totalWater = waterList.reduce((s, w) => s + Number(w.amount_ml), 0);
   const waterPct = Math.min(100, Math.round((totalWater / met.waterMl) * 100));
 
-  const renderMacro = (label, cur, target) => {
+  const renderMacro = (label, cur, target, colorClass) => {
     const over = cur > target;
     const pct = Math.min(100, Math.round((cur / Math.max(1, target)) * 100));
     return `
       <div class="mt-1">
         <div class="row-between">
-          <span style="font-size:0.84rem">${label} ${over ? '<span class="badge badge-danger">Excedeu o recomendado</span>' : ""}</span>
+          <span style="font-size:0.84rem;font-weight:600">${label} ${over ? '<span class="badge badge-danger">Ultrapassou</span>' : ""}</span>
           <strong style="font-size:0.84rem">${Math.round(cur)} / ${target} g</strong>
         </div>
-        <div class="progress-track"><div class="progress-fill ${over ? "over" : ""}" style="width:${pct}%"></div></div>
+        <div class="progress-track"><div class="progress-fill ${over ? "over" : colorClass}" style="width:${pct}%"></div></div>
       </div>
     `;
   };
@@ -61,33 +69,64 @@ export async function renderNutrition() {
   ];
 
   container.innerHTML = `
-    <div class="row-between">
-      <h1>Alimentação</h1>
-      <div style="display:flex;align-items:center;gap:6px">
+    <div class="page-header">
+      <div>
+        <div class="subtitle">Diário alimentar</div>
+        <h1>Alimentação</h1>
+      </div>
+      <div class="header-actions">
+        ${renderThemeToggleBtn()}
+      </div>
+    </div>
+
+    <!-- Seletor de Dia -->
+    <div class="card" style="padding:13px 16px">
+      <div class="row-between">
         <button class="btn-icon" id="btn-prev-day" title="Dia anterior"><i data-lucide="chevron-left" width="16"></i></button>
-        <input type="date" id="nutri-date-picker" value="${date}" style="width:auto;padding:6px 10px;font-size:0.82rem" />
+        <div style="display:flex;align-items:center;gap:10px">
+          <input type="date" id="nutri-date-picker" value="${date}" style="width:auto;padding:7px 12px;font-size:0.86rem" />
+          ${date === today ? '<span class="badge badge-ok">Hoje</span>' : ""}
+        </div>
         <button class="btn-icon" id="btn-next-day" title="Próximo dia"><i data-lucide="chevron-right" width="16"></i></button>
       </div>
     </div>
 
-    <div class="card mt-2">
+    <!-- Resumo Calórico e Gráfico de Macros -->
+    <div class="card">
       <div class="row-between">
-        <h3>Calorias e Macros ${date === today ? "(Hoje)" : ""}</h3>
+        <h3>Balanço Energético</h3>
         ${calOver ? '<span class="badge badge-danger">Calorias ultrapassadas</span>' : '<span class="badge badge-ok">Dentro da meta</span>'}
       </div>
-      <div class="grid-3 mt-1">
-        <div class="stat-box"><div class="stat-label">Meta</div><div class="stat-value">${met.dailyCalorieGoal}</div></div>
-        <div class="stat-box"><div class="stat-label">Consumidas</div><div class="stat-value">${Math.round(totals.cal)}</div></div>
-        <div class="stat-box"><div class="stat-label">Restantes</div><div class="stat-value" style="color:${calOver ? "var(--danger)" : "var(--primary)"}">${remainingCal}</div></div>
+
+      <div class="hero-metric-row mt-1">
+        <div>
+          <div class="hero-number">${Math.round(totals.cal)} <span class="hero-unit">/ ${met.dailyCalorieGoal} kcal</span></div>
+          <div class="subtitle mt-1">
+            ${remainingCal >= 0 ? `Restantes: <strong>${remainingCal} kcal</strong>` : `Excedido em <strong>${Math.abs(remainingCal)} kcal</strong>`}
+          </div>
+        </div>
+        ${renderProgressRing({
+          percent: calPct,
+          color: calOver ? "var(--danger)" : "var(--coral)",
+          size: 66
+        })}
       </div>
-      <div class="mt-2">
-        ${renderMacro("Proteínas", totals.p, met.protein)}
-        ${renderMacro("Carboidratos", totals.c, met.carbs)}
-        ${renderMacro("Gorduras", totals.g, met.fat)}
-        ${renderMacro("Fibras", totals.fib, met.fiber)}
+
+      <!-- Barra Proporcional de Distribuição dos Macros -->
+      <div class="macro-stacked-bar" title="Proporção de macronutrientes consumidos">
+        <div class="macro-seg-p" style="width:${totals.p ? pShare : 25}%"></div>
+        <div class="macro-seg-c" style="width:${totals.c ? cShare : 25}%"></div>
+        <div class="macro-seg-g" style="width:${totals.g ? gShare : 25}%"></div>
+        <div class="macro-seg-f" style="width:${totals.fib ? fShare : 25}%"></div>
       </div>
+
+      ${renderMacro("Proteínas", totals.p, met.protein, "indigo")}
+      ${renderMacro("Carboidratos", totals.c, met.carbs, "")}
+      ${renderMacro("Gorduras", totals.g, met.fat, "coral")}
+      ${renderMacro("Fibras", totals.fib, met.fiber, "sky")}
     </div>
 
+    <!-- Refeições -->
     ${meals.map(m => {
       const mealItems = list.filter(i => i.meal_type === m.key);
       const mealCal = mealItems.reduce((s, i) => s + Number(i.calories), 0);
@@ -118,13 +157,15 @@ export async function renderNutrition() {
       `;
     }).join("")}
 
-    <!-- Ingestão de Água -->
+    <!-- Hidratação -->
     <div class="card">
       <div class="row-between">
-        <h3>Ingestão de Água</h3>
-        <strong>${totalWater} / ${met.waterMl} ml (${waterPct}%)</strong>
+        <div>
+          <h3>Ingestão de Água</h3>
+          <div class="subtitle">${totalWater} de ${met.waterMl} ml (${waterPct}%)</div>
+        </div>
+        ${renderProgressRing({ percent: waterPct, color: "var(--sky)", size: 56, stroke: 6 })}
       </div>
-      <div class="progress-track"><div class="progress-fill" style="width:${waterPct}%"></div></div>
       <div class="grid-3 mt-2">
         <button class="btn btn-secondary btn-sm" data-water="250">+ 250 ml</button>
         <button class="btn btn-secondary btn-sm" data-water="500">+ 500 ml</button>
@@ -146,7 +187,6 @@ export async function renderNutrition() {
     </div>
   `;
 
-  // Eventos de Data
   document.getElementById("btn-prev-day").addEventListener("click", () => shiftDate(-1));
   document.getElementById("btn-next-day").addEventListener("click", () => shiftDate(1));
   document.getElementById("nutri-date-picker").addEventListener("change", e => {
@@ -154,7 +194,6 @@ export async function renderNutrition() {
     renderNutrition();
   });
 
-  // Modal Adicionar / Editar Alimento
   const openFoodForm = (mealType, editItem = null) => {
     openModal(`
       <h3>${editItem ? "Editar Alimento" : "Adicionar Alimento"}</h3>
@@ -240,7 +279,6 @@ export async function renderNutrition() {
     });
   });
 
-  // Eventos de Água
   const logWater = async ml => {
     await supabase.from("water_logs").insert({
       user_id: store.user.id,

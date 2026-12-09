@@ -1,15 +1,47 @@
 import { supabase } from "../services/supabase.js";
 import { store } from "../utils/store.js";
-import { toast, openModal, closeModal, refreshIcons } from "../utils/ui.js";
+import { toast, openModal, closeModal, getTheme, applyTheme, renderThemeToggleBtn, refreshIcons } from "../utils/ui.js";
 
 export function renderProfile() {
   const p = store.profile;
   const container = document.getElementById("page-content");
+  const currentTheme = getTheme();
 
   container.innerHTML = `
-    <h1>Meu Perfil</h1>
-    <form class="card mt-2" id="profile-form">
-      <div class="form-group"><label>Nome completo</label><input id="p-name" value="${p.full_name}" required /></div>
+    <div class="page-header">
+      <div>
+        <div class="subtitle">Preferências e dados</div>
+        <h1>Meu Perfil</h1>
+      </div>
+      <div class="header-actions">
+        ${renderThemeToggleBtn()}
+      </div>
+    </div>
+
+    <!-- Aparência do Aplicativo -->
+    <div class="card">
+      <h3>Aparência do aplicativo</h3>
+      <div class="grid-2 mt-1">
+        <div class="option-card ${currentTheme === "light" ? "active" : ""}" data-set-theme="light">
+          <div style="display:flex;align-items:center;gap:8px">
+            <i data-lucide="sun" width="17"></i>
+            <strong>Modo Claro</strong>
+          </div>
+          <span class="badge ${currentTheme === "light" ? "badge-ok" : "badge-info"}">${currentTheme === "light" ? "Ativo" : "Selecionar"}</span>
+        </div>
+        <div class="option-card ${currentTheme === "dark" ? "active" : ""}" data-set-theme="dark">
+          <div style="display:flex;align-items:center;gap:8px">
+            <i data-lucide="moon" width="17"></i>
+            <strong>Modo Escuro</strong>
+          </div>
+          <span class="badge ${currentTheme === "dark" ? "badge-ok" : "badge-info"}">${currentTheme === "dark" ? "Ativo" : "Selecionar"}</span>
+        </div>
+      </div>
+    </div>
+
+    <form class="card" id="profile-form">
+      <h3>Dados biométricos e metas</h3>
+      <div class="form-group mt-2"><label>Nome completo</label><input id="p-name" value="${p.full_name}" required /></div>
       <div class="grid-2">
         <div class="form-group"><label>Data de nascimento</label><input type="date" id="p-birth" value="${p.birth_date || ""}" required /></div>
         <div class="form-group">
@@ -53,6 +85,13 @@ export function renderProfile() {
       </button>
     </div>
   `;
+
+  container.querySelectorAll("[data-set-theme]").forEach(card => {
+    card.addEventListener("click", () => {
+      applyTheme(card.dataset.setTheme);
+      renderProfile();
+    });
+  });
 
   document.getElementById("profile-form").addEventListener("submit", async e => {
     e.preventDefault();

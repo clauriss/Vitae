@@ -1,13 +1,15 @@
 import "./styles.css";
 import { supabase } from "./services/supabase.js";
 import { store } from "./utils/store.js";
-import { closeModal, refreshIcons } from "./utils/ui.js";
+import { initTheme, toggleTheme, closeModal, refreshIcons } from "./utils/ui.js";
 import { renderAuthScreen } from "./pages/auth.js";
 import { renderDashboard } from "./pages/dashboard.js";
 import { renderWeight } from "./pages/weight.js";
 import { renderNutrition } from "./pages/nutrition.js";
 import { renderWorkouts } from "./pages/workouts.js";
 import { renderProfile } from "./pages/profile.js";
+
+initTheme();
 
 function navigate(page) {
   store.currentPage = page;
@@ -48,6 +50,22 @@ async function handleAuthenticatedUser(user) {
 async function bootstrap() {
   renderAuthScreen("landing");
   refreshIcons();
+
+  document.addEventListener("click", e => {
+    const themeBtn = e.target.closest("[data-toggle-theme]");
+    if (themeBtn) {
+      toggleTheme();
+      if (store.user && store.profile?.onboarding_completed) {
+        navigate(store.currentPage);
+      } else {
+        document.querySelectorAll("[data-toggle-theme]").forEach(btn => {
+          const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+          btn.innerHTML = `<i data-lucide="${isDark ? "sun" : "moon"}" width="16"></i><span>${isDark ? "Claro" : "Escuro"}</span>`;
+        });
+        refreshIcons();
+      }
+    }
+  });
 
   document.querySelectorAll(".nav-btn").forEach(btn => {
     btn.addEventListener("click", () => navigate(btn.dataset.nav));

@@ -1,6 +1,7 @@
 import { supabase } from "../services/supabase.js";
 import { store } from "../utils/store.js";
-import { toast, openModal, closeModal, getTodayISO, formatDateBR, refreshIcons } from "../utils/ui.js";
+import { toast, openModal, closeModal, getTodayISO, formatDateBR, renderThemeToggleBtn, refreshIcons } from "../utils/ui.js";
+import { renderWeightChart } from "../utils/charts.js";
 
 async function syncProfileCurrentWeight() {
   const { data: latest } = await supabase
@@ -57,7 +58,7 @@ export async function renderWeight() {
 
     if ((remaining < 0 && weeklyRate < 0) || (remaining > 0 && weeklyRate > 0)) {
       const estDays = Math.ceil((Math.abs(remaining) / Math.abs(weeklyRate)) * 7);
-      forecastText = `Nesse ritmo (${Math.abs(weeklyRate).toFixed(2)} kg/semana), você chegará ao peso desejado em até ${estDays} dias!`;
+      forecastText = `Nesse ritmo (${Math.abs(weeklyRate).toFixed(2)} kg/semana), você chegará ao peso desejado em até ${estDays} dias.`;
     } else if (remaining === 0) {
       forecastText = "Você atingiu a sua meta de peso.";
     }
@@ -66,26 +67,47 @@ export async function renderWeight() {
   const tagList = tags?.length ? tags : [{ label: "Em jejum" }];
 
   container.innerHTML = `
-    <div class="row-between">
+    <div class="page-header">
       <div>
         <div class="subtitle">Evolução corporal</div>
         <h1>Gerenciamento de Peso</h1>
       </div>
-      <div class="icon-pill icon-mint"><i data-lucide="scale" width="18"></i></div>
-    </div>
-
-    <div class="card mt-2">
-      <div class="grid-2">
-        <div class="stat-box"><div class="stat-label">Peso Atual</div><div class="stat-value">${curW.toFixed(1)} kg</div></div>
-        <div class="stat-box"><div class="stat-label">Meta</div><div class="stat-value">${tarW.toFixed(1)} kg</div></div>
-        <div class="stat-box"><div class="stat-label">Kgs Perdidos</div><div class="stat-value">${kgsLost >= 0 ? kgsLost : `+${Math.abs(kgsLost)}`} kg</div></div>
-        <div class="stat-box"><div class="stat-label">Média / Semanal</div><div class="stat-value">${avgW} kg <span class="text-muted">(${weeklyRate.toFixed(2)}/sem)</span></div></div>
-      </div>
-      <div class="forecast-banner mt-2">
-        ${forecastText}
+      <div class="header-actions">
+        ${renderThemeToggleBtn()}
       </div>
     </div>
 
+    <!-- Card Principal com Gráfico de Evolução -->
+    <div class="card">
+      <div class="hero-metric-row">
+        <div>
+          <span class="stat-label">Peso Atual</span>
+          <div class="hero-number mt-1">${curW.toFixed(1)} <span class="hero-unit">kg</span></div>
+        </div>
+        <span class="badge badge-ok">Meta: ${tarW.toFixed(1)} kg</span>
+      </div>
+
+      ${renderWeightChart(entries, tarW, false)}
+
+      <div class="inline-stats">
+        <div class="inline-stat-item">
+          <span class="stat-label">Kgs Perdidos</span>
+          <span class="stat-value">${kgsLost >= 0 ? kgsLost : `+${Math.abs(kgsLost)}`} kg</span>
+        </div>
+        <div class="inline-stat-item">
+          <span class="stat-label">Média Geral</span>
+          <span class="stat-value">${avgW} kg</span>
+        </div>
+        <div class="inline-stat-item">
+          <span class="stat-label">Média Semanal</span>
+          <span class="stat-value" style="color:var(--emerald)">${weeklyRate > 0 ? "+" : ""}${weeklyRate.toFixed(2)} kg/sem</span>
+        </div>
+      </div>
+
+      <div class="pace-highlight mt-2">${forecastText}</div>
+    </div>
+
+    <!-- Formulário de Nova Pesagem -->
     <div class="card">
       <h3>Registrar nova pesagem</h3>
       <div class="grid-2 mt-2">
@@ -109,6 +131,7 @@ export async function renderWeight() {
       <button class="btn btn-primary btn-block" id="btn-save-weight">Salvar pesagem</button>
     </div>
 
+    <!-- Histórico -->
     <div class="card">
       <h3>Histórico de entradas</h3>
       <div class="mt-1">

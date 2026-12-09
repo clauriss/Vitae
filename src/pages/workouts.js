@@ -1,7 +1,8 @@
 import { supabase } from "../services/supabase.js";
 import { store } from "../utils/store.js";
 import { HealthCalc } from "../utils/calculations.js";
-import { toast, openModal, closeModal, formatDateBR, refreshIcons } from "../utils/ui.js";
+import { toast, openModal, closeModal, formatDateBR, renderThemeToggleBtn, refreshIcons } from "../utils/ui.js";
+import { renderWorkoutHistoryChart } from "../utils/charts.js";
 
 function playBeep() {
   try {
@@ -13,7 +14,7 @@ function playBeep() {
     osc.start();
     osc.stop(ctx.currentTime + 0.25);
   } catch {
-    // Ignora caso o navegador bloqueie áudio automático
+    // Ignora bloqueio de áudio automático
   }
 }
 
@@ -59,19 +60,28 @@ export async function renderWorkouts() {
   const hList = history || [];
 
   container.innerHTML = `
-    <div class="row-between">
-      <h1>Treinos</h1>
-      <button class="btn btn-primary btn-sm" id="btn-new-routine"><i data-lucide="plus" width="15"></i> Nova Ficha</button>
+    <div class="page-header">
+      <div>
+        <div class="subtitle">Fichas e desempenho</div>
+        <h1>Treinos</h1>
+      </div>
+      <div class="header-actions">
+        ${renderThemeToggleBtn()}
+        <button class="btn btn-primary btn-sm" id="btn-new-routine"><i data-lucide="plus" width="15"></i> Nova Ficha</button>
+      </div>
     </div>
 
-    ${rList.length === 0 ? '<div class="card mt-2"><p class="text-muted">Crie sua primeira ficha de treino (ex: Peito, Perna).</p></div>' : ""}
+    ${rList.length === 0 ? '<div class="card"><p class="text-muted">Crie sua primeira ficha de treino (ex: Peito, Perna).</p></div>' : ""}
 
     ${rList.map(r => {
       const rEx = exList.filter(e => e.routine_id === r.id);
       return `
-        <div class="card mt-2">
+        <div class="card">
           <div class="row-between">
-            <h3>${r.name}</h3>
+            <div class="card-title-group">
+              <div class="icon-pill icon-indigo"><i data-lucide="dumbbell" width="17"></i></div>
+              <h3>${r.name}</h3>
+            </div>
             <div style="display:flex;gap:6px">
               <button class="btn btn-sm btn-secondary" data-add-ex="${r.id}">+ Exercício</button>
               <button class="btn-icon" data-del-routine="${r.id}"><i data-lucide="trash-2" width="15"></i></button>
@@ -97,9 +107,18 @@ export async function renderWorkouts() {
       `;
     }).join("")}
 
-    <div class="card mt-2">
-      <h3>Histórico de Treinos</h3>
-      <div class="mt-1">
+    <div class="card">
+      <div class="row-between">
+        <div>
+          <h3>Histórico de Treinos</h3>
+          <div class="subtitle">Gasto calórico (kcal) por sessão</div>
+        </div>
+        <span class="badge badge-indigo">${hList.length} sessões</span>
+      </div>
+
+      ${renderWorkoutHistoryChart(hList)}
+
+      <div class="mt-2">
         ${hList.length === 0 ? '<p class="text-muted">Nenhum treino registrado.</p>' : hList.map(h => `
           <div class="list-item">
             <div>
@@ -113,7 +132,6 @@ export async function renderWorkouts() {
     </div>
   `;
 
-  // Nova Ficha
   document.getElementById("btn-new-routine").addEventListener("click", () => {
     openModal(`
       <h3>Nova Ficha de Treino</h3>
@@ -130,7 +148,6 @@ export async function renderWorkouts() {
     });
   });
 
-  // Adicionar Exercício
   container.querySelectorAll("[data-add-ex]").forEach(btn => {
     btn.addEventListener("click", () => {
       const routineId = btn.dataset.addEx;
@@ -164,7 +181,6 @@ export async function renderWorkouts() {
     });
   });
 
-  // Excluir Ficha / Exercício / Histórico
   container.querySelectorAll("[data-del-routine]").forEach(btn => {
     btn.addEventListener("click", async () => {
       await supabase.from("workout_routines").delete().eq("id", btn.dataset.delRoutine);
@@ -186,7 +202,6 @@ export async function renderWorkouts() {
     });
   });
 
-  // Iniciar Treino
   container.querySelectorAll("[data-start-routine]").forEach(btn => {
     btn.addEventListener("click", () => {
       const routine = rList.find(r => r.id === btn.dataset.startRoutine);
@@ -220,7 +235,7 @@ function renderActiveWorkout() {
   const curEx = aw.exercises[aw.currentExIndex];
 
   container.innerHTML = `
-    <div class="row-between">
+    <div class="page-header">
       <div>
         <span class="badge badge-ok">Treino em andamento</span>
         <h1 class="mt-1">${aw.routineName}</h1>
@@ -228,8 +243,7 @@ function renderActiveWorkout() {
       <button class="btn btn-danger btn-sm" id="btn-finish-workout">Finalizar Treino</button>
     </div>
 
-    <!-- Timer de Descanso -->
-    <div id="rest-timer-box" class="rest-banner mt-2 ${store.restRemaining > 0 ? "" : "hidden"}">
+    <div id="rest-timer-box" class="rest-banner ${store.restRemaining > 0 ? "" : "hidden"}">
       <div>
         <div class="stat-label">Descanso sugerido</div>
         <div class="timer-digits" id="timer-display">${store.restRemaining}s</div>
@@ -237,8 +251,7 @@ function renderActiveWorkout() {
       <button class="btn btn-secondary btn-sm" id="btn-skip-timer">Pular Timer</button>
     </div>
 
-    <!-- Banners dos Exercícios (escolha livre de ordem) -->
-    <div class="chip-row mt-2">
+    <div class="chip-row">
       ${aw.exercises.map((ex, i) => `
         <span class="chip ${i === aw.currentExIndex ? "active" : ""}" data-ex-idx="${i}">
           ${ex.finished ? "[Concluído] " : ""}${ex.name}
@@ -246,7 +259,6 @@ function renderActiveWorkout() {
       `).join("")}
     </div>
 
-    <!-- Exercício Ativo -->
     <div class="card mt-2">
       <div class="row-between">
         <h3>${curEx.name}</h3>
