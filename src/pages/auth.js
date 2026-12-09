@@ -31,7 +31,7 @@ export function renderAuthScreen(initialView = "landing") {
     <div class="auth-card">
       <div class="brand-header">
         <div class="brand-left">
-          <img src="./images/logovitae.png" alt="Vitae" class="brand-logo" />
+          <img src="/images/logovitae.png" alt="Vitae" class="brand-logo" />
           <div>
             <div class="brand-title">Vitae</div>
             <div class="subtitle">Saúde, dieta e movimento</div>

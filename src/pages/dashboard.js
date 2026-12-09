@@ -207,7 +207,7 @@ export async function renderDashboard() {
   container.innerHTML = `
     <div class="page-header">
       <div class="brand-left">
-        <img src="./images/logovitae.png" alt="Vitae" class="brand-logo" />
+        <img src="/images/logovitae.png" alt="Vitae" class="brand-logo" />
         <div>
           <div class="brand-title">Vitae</div>
           <div class="user-greeting">Olá, <strong>${p.full_name.split(" ")[0]}</strong></div>
